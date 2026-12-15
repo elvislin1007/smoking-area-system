@@ -450,8 +450,6 @@
   function device(el) {
     const S = E.S, st = E.liveStatus();
     const day = E.dayKey(S.sim.now);
-    const hrs = E.hourly(day, S.sim.now);
-    const todayIn = hrs.reduce((s, h) => s + h.cIn, 0);
     const sh = S.shifts.filter(s => s.date === day);
     const p = ui.pending;
     el.innerHTML = `
@@ -460,8 +458,7 @@
           <div class="screen">
             <div class="title">現場顯示．信義商圈吸菸區 A．${E.fmtTime(S.sim.now)}</div>
             <div class="sign ${st.state}">${stateText(st.state)}</div>
-            <div class="stats"><div><b>${st.occ}</b><span>目前在場</span></div><div><b>${S.settings.capacity}</b><span>容量上限</span></div><div><b>${n0(todayIn)}</b><span>今日人次</span></div></div>
-            <div class="lock-line"><span>外側門鎖：${esc(st.lock.text)}</span><span>內側：隨時可開</span></div>
+            <div class="lock-line"><span>門鎖：${esc(st.lock.text)}</span><span>內側：隨時可開</span></div>
             <div class="msg" id="kmsg">${esc(ui.kioskMsg)}</div>
           </div>
           <div class="reader">
@@ -474,7 +471,7 @@
           </div>
         </div>
         <div class="grid" style="align-content:start">
-          <div class="card"><h3>人流感測器（沿用現有設備）</h3><p class="hint">按鈕代表實際有人進出。現有感測器進入大多測得到、多人並肩時會漏算；離開大約每 3～4 人才測到 1 人。系統把每次測到的離開換算成約 3.5 人，所以在場人數會跳著減少，並在兩小時定時或清潔人員點數時校正。</p>
+          <div class="card"><h3>人流感測器（沿用現有設備）</h3><p class="hint">按鈕代表實際有人進出。現有感測器進入大多測得到、多人並肩時會漏算；離開大約每 3～4 人才測到 1 人。誤差會在兩小時定時或清潔人員點數時校正。</p>
             <div class="counter-btns">
               <button class="btn" data-flow="1,1">＋1 人進入</button><button class="btn" data-flow="0,1">＋1 人離開</button>
               <button class="btn" data-flow="1,2">2 人並肩進入</button><button class="btn" data-flow="0,2">2 人並肩離開</button>
@@ -508,9 +505,8 @@
         const n = Number(p.num);
         if (n < 1) { toast('區內人數含自己，至少為 1', 'warn'); return; }
         if (n > S.settings.nmax + 10) { toast('人數過大，請重新確認', 'warn'); return; }
-        const before = E.occupancyNow();
         E.confirmTap(p.card, p.type, p.shift.shift_id, n);
-        ui.kioskMsg = `${p.cleaner.name} ${p.type}成功。點數 ${n} 人（系統原估 ${before} 人），已依點數校正人流。`;
+        ui.kioskMsg = `${p.cleaner.name} ${p.type}成功，已依點數校正人流。`;
         ui.pending = null; renderShell(); toast(`${p.type}完成，人流已校正`); return;
       }
       if ((p.num || '').length < 2) p.num = (p.num || '') + k;
@@ -522,7 +518,7 @@
       const c = S.cleaners.find(x => x.name === (last && last.cleaner)) || S.cleaners.find(x => x.status === '啟用');
       let r = E.closingReport(c.card_no);
       if (r.needResult) {
-        openDrawer(`<h3>關閉時區內仍有人</h3><p class="hint">系統估計區內還有 ${r.occ} 人。請巡視後選擇處理結果。系統不會因此把人鎖在裡面。</p>
+        openDrawer(`<h3>關閉時區內仍有人</h3><p class="hint">系統判斷區內可能仍有人，請巡視後選擇處理結果。系統不會因此把人鎖在裡面。</p>
           <div class="grid" style="gap:8px">${['已請離開', '計數誤差', '無法處理'].map(x => `<button class="btn" data-res="${x}">${x}</button>`).join('')}</div>`);
         document.querySelectorAll('[data-res]').forEach(b => b.addEventListener('click', () => { r = E.closingReport(c.card_no, b.dataset.res); closeDrawer(); setMsg(r.msg); renderShell(); }));
         return;
@@ -535,7 +531,7 @@
         <div class="grid g2" style="gap:8px">${['門扇', '菸桶', '環境髒亂', '其他'].map(t => `<button class="btn" data-it="${t}">${t}</button>`).join('')}</div>`);
       document.querySelectorAll('[data-it]').forEach(b => b.addEventListener('click', () => { const id = E.addIncident({ source: '人工回報', type: b.dataset.it, desc: '現場回報：' + b.dataset.it }); E.S.sync.pending++; E.save(); closeDrawer(); setMsg(`已記錄異常 ${id}，同步後通知管理人員。`); renderShell(); }));
     });
-    el.querySelectorAll('[data-flow]').forEach(b => b.addEventListener('click', () => { const [d, n] = b.dataset.flow.split(',').map(Number); const before = E.occupancyNow(); const r = E.flow(d, n); const after = E.occupancyNow(); ui.kioskMsg = `實際${d ? '進入' : '離開'} ${n} 人，感測器測到 ${r.detected} 人；目前在場 ${before} → ${after} 人。${!d && r.detected === 0 ? '出口感測器常漏算，系統會用偵測率補估，並在下次校正時修正。' : ''}`; renderShell(); }));
+    el.querySelectorAll('[data-flow]').forEach(b => b.addEventListener('click', () => { const [d, n] = b.dataset.flow.split(',').map(Number); const r = E.flow(d, n); ui.kioskMsg = `實際${d ? '進入' : '離開'} ${n} 人，感測器測到 ${r.detected} 人。${!d && r.detected === 0 ? '出口感測器常漏算，系統會在校正時補回。' : ''}`; renderShell(); }));
     $('#pwr').addEventListener('click', () => { E.setPower(!S.sim.power); ui.kioskMsg = S.sim.power ? '已恢復供電。' : '斷電：外側門鎖已自動解鎖，內側仍可自由開門。'; renderShell(); });
     $('#syncBtn').addEventListener('click', () => { const n = E.sync(); toast(`同步完成，上傳 ${n} 筆紀錄`); renderShell(); });
   }
