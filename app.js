@@ -34,7 +34,7 @@
 
   let user = null;
   let page = 'overview';
-  let ui = { reportDay: null, attFilter: '全部', attName: '', incFilter: '未完成', pending: null, kioskMsg: '請感應卡片' };
+  let ui = { reportDay: null, attFilter: '全部', attName: '', incFilter: '全部', pending: null, kioskMsg: '請感應卡片' };
 
   // ---------- 共用 ----------
   function toast(msg, kind = '') {
@@ -370,8 +370,7 @@
   function incidents(el) {
     const S = E.S;
     let rows = S.incidents.slice().sort((a, b) => b.time - a.time);
-    if (ui.incFilter === '未完成') rows = rows.filter(i => i.status !== '已完成');
-    else if (ui.incFilter !== '全部') rows = rows.filter(i => i.status === ui.incFilter);
+    if (ui.incFilter !== '全部') rows = rows.filter(i => i.status === ui.incFilter);
     const c = s => S.incidents.filter(i => i.status === s).length;
     el.innerHTML = `
       <div class="grid g3" style="margin-bottom:16px">
@@ -380,7 +379,7 @@
         <div class="card kpi"><div class="label"><span class="dot" style="background:var(--ok)"></span>已完成</div><div class="value">${c('已完成')}</div></div>
       </div>
       <div class="card">
-        <div class="toolbar"><div class="seg">${['未完成', '待處理', '處理中', '已完成', '全部'].map(s => `<button data-f="${s}" class="${ui.incFilter === s ? 'on' : ''}">${s}</button>`).join('')}</div><div class="spacer"></div><button class="btn primary" id="newInc">新增異常</button></div>
+        <div class="toolbar"><div class="seg">${['全部', '待處理', '處理中', '已完成'].map(s => `<button data-f="${s}" class="${ui.incFilter === s ? 'on' : ''}">${s}</button>`).join('')}</div><div class="spacer"></div><button class="btn primary" id="newInc">新增異常</button></div>
         <div class="table-wrap"><table><thead><tr><th>編號</th><th>發生時間</th><th>來源</th><th>類型</th><th>說明</th><th>處理人員</th><th>狀態</th><th></th></tr></thead><tbody>
           ${rows.map(i => `<tr><td>${esc(i.incident_id)}</td><td>${E.fmt(i.time)}</td><td>${esc(i.source)}</td><td>${esc(i.type)}</td><td style="white-space:normal;min-width:220px">${esc(i.desc)}</td><td>${esc(i.assignee || '—')}</td>
             <td>${tag(i.status, i.status === '已完成' ? 'ok' : i.status === '處理中' ? 'warn' : 'bad')}</td><td><button class="btn sm" data-inc="${esc(i.incident_id)}">處理</button></td></tr>`).join('') || '<tr><td colspan="8" class="empty">沒有符合的異常</td></tr>'}
