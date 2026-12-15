@@ -190,7 +190,7 @@
         <div class="card kpi"><div class="label"><span class="dot" style="background:var(--brand)"></span>今日進入人次</div><div class="value">${n0(cIn)}</div><div class="foot">尖峰 ${peak ? peak.h + ':00' : '—'}</div></div>
         <div class="card kpi"><div class="label"><span class="dot" style="background:var(--warn)"></span>今日「已滿」</div><div class="value">${full.count}<small>次</small></div><div class="foot">累計 ${full.minutes} 分鐘</div></div>
         <div class="card kpi"><div class="label"><span class="dot" style="background:var(--ok)"></span>今日清潔出勤</div><div class="value">${attOk}<small>/ ${att.length} 班</small></div><div class="foot">${att.map(a => a.shift.start + ' ' + a.status).join('．') || '—'}</div></div>
-        <div class="card kpi"><div class="label"><span class="dot" style="background:var(--bad)"></span>未完成異常</div><div class="value">${openIncidents()}<small>件</small></div><div class="foot">待處理 ${S.incidents.filter(i => i.status === '待處理').length}．處理中 ${S.incidents.filter(i => i.status === '處理中').length}</div></div>
+        <div class="card kpi"><div class="label"><span class="dot" style="background:var(--bad)"></span>異常</div><div class="value">${openIncidents()}<small>件</small></div><div class="foot">待處理 ${S.incidents.filter(i => i.status === '待處理').length}．處理中 ${S.incidents.filter(i => i.status === '處理中').length}</div></div>
       </div>
       <div class="grid g-2-1">
         <div class="card"><div class="card-head"><h3>今日各時段進入人次</h3></div><div class="chart-box"><canvas id="cToday"></canvas></div></div>
