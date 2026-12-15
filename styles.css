@@ -206,3 +206,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .content, .topbar { padding-left: 16px; padding-right: 16px; }
   .g2, .g4 { grid-template-columns: 1fr; }
 }
+.clock button.t { background: none; border: none; padding: 0; font-size: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+.clock-field { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.clock-field > span:first-child { color: var(--text-3); }
+.clock-field input, .clock-field select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.clock-hm { display: flex; align-items: center; gap: 6px; }
+.clock-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.clock-quick .btn { padding: 4px 10px; font-size: 13px; }

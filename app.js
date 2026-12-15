@@ -116,8 +116,8 @@
             <span class="sync-pill">最後同步 ${E.fmt(E.S.sync.last)}${E.S.sync.pending ? `．待同步 ${E.S.sync.pending} 筆` : ''}</span>
             <div class="clock">
               <span class="dot" style="background:${st.state === 'open' ? 'var(--ok)' : st.state === 'full' ? 'var(--warn)' : 'var(--text-3)'}"></span>
-              <span class="t">${E.fmt(E.S.sim.now)}</span>
-              <button data-clock="10">＋10 分</button><button data-clock="60">＋1 時</button><button data-clock="close">到 23:40</button><button data-clock="next">隔天 07:55</button>
+              <button class="t" id="clockSet">${E.fmt(E.S.sim.now)}</button>
+              <button data-clock="10">＋10 分</button><button data-clock="60">＋1 時</button>
             </div>
           </div>
           <div class="content" id="content"></div>
@@ -127,17 +127,46 @@
     document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => { page = b.dataset.nav; if (page === 'attendance') logAccess('查看清潔出勤'); renderShell(); }));
     $('#logout').addEventListener('click', () => { user = null; renderLogin(); });
     document.querySelectorAll('[data-clock]').forEach(b => b.addEventListener('click', () => moveClock(b.dataset.clock)));
+    $('#clockSet').addEventListener('click', openClock);
     renderPage();
   }
-  function moveClock(v) {
-    const now = E.S.sim.now; let t;
-    if (v === 'close') { t = E.dayStart(E.dayKey(now)) + 23 * E.H + 40 * E.M; if (t <= now) t = now + 10 * E.M; }
-    else if (v === 'next') t = E.dayStart(E.dayKey(now)) + E.DAY + 7 * E.H + 55 * E.M;
-    else t = now + Number(v) * E.M;
-    const beforeDay = E.dayKey(now);
+  function moveClock(v) { goTo(E.S.sim.now + Number(v) * E.M); }
+  function goTo(t) {
+    const now = E.S.sim.now;
+    if (t <= now) { toast('時間只能往後調', 'warn'); return false; }
+    for (let d = E.dayStart(E.dayKey(now)) + E.DAY; d <= t; d += E.DAY) ensureShiftsFor(E.dayKey(d));
     E.setNow(t);
-    if (E.dayKey(t) !== beforeDay) ensureShiftsFor(E.dayKey(t));
     renderShell();
+    return true;
+  }
+  // 設定時間：日期＋時＋分
+  function openClock() {
+    const now = E.S.sim.now, d = new Date(now);
+    const p2 = n => String(n).padStart(2, '0');
+    const today = E.dayKey(now);
+    const opt = (n, step, cur) => Array.from({ length: n / step }, (_, i) => i * step).map(v => `<option value="${v}" ${v === cur ? 'selected' : ''}>${p2(v)}</option>`).join('');
+    const quick = [['08:00', '開放'], ['10:00', '早班'], ['12:00', ''], ['18:00', ''], ['22:00', '晚班'], ['23:40', ''], ['24:00', '關閉']];
+    openDrawer(`<h3>設定時間</h3>
+      <div class="row"><span>目前</span><span>${E.fmt(now)}</span></div>
+      <label class="clock-field"><span>日期</span><input type="date" id="cDate" value="${today}" min="${today}"></label>
+      <label class="clock-field"><span>時間</span><span class="clock-hm"><select id="cH">${opt(24, 1, d.getHours())}</select>：<select id="cM">${opt(60, 5, Math.floor(d.getMinutes() / 5) * 5)}</select></span></label>
+      <div class="clock-quick">${quick.map(([t, l]) => `<button class="btn" data-q="${t}">${t}${l ? ' ' + l : ''}</button>`).join('')}</div>
+      <div class="toolbar" style="margin-top:16px"><button class="btn primary" id="cGo">前往</button><button class="btn" data-close>取消</button></div>`);
+    let nextDay = false; // 24:00 ＝ 隔天 00:00
+    const shiftDate = n => { $('#cDate').value = E.dayKey(E.dayStart($('#cDate').value || today) + n * E.DAY + E.H); };
+    $('#cDate').addEventListener('change', () => { nextDay = false; });
+    document.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => {
+      const [h, m] = b.dataset.q.split(':').map(Number);
+      $('#cH').value = String(h % 24); $('#cM').value = String(m);
+      if (h === 24 && !nextDay) { shiftDate(1); nextDay = true; }
+      else if (h !== 24 && nextDay) { shiftDate(-1); nextDay = false; }
+    }));
+    $('#cGo').addEventListener('click', () => {
+      const day = $('#cDate').value;
+      if (!day) { toast('請選擇日期', 'warn'); return; }
+      const t = E.dayStart(day) + Number($('#cH').value) * E.H + Number($('#cM').value) * E.M;
+      if (goTo(t)) closeDrawer();
+    });
   }
   function ensureShiftsFor(key) {
     const S = E.S;
