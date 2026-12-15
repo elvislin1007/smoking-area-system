@@ -455,8 +455,8 @@
             ${E.attendance().filter(a => a.shift.date === day).map(a => `<tr><td>${a.shift.start}–${a.shift.end}${a.shift.is_last ? ' ' + tag('最後一班', 'info') : ''}</td><td>${esc(a.shift.cleaner || a.name)}</td><td>${tag(a.status, a.kind)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">今日沒有班別</td></tr>'}
             </tbody></table></div>
           </div>
-          <div class="card"><h3>電源與同步</h3>
-            <div class="toolbar"><button class="btn ${S.sim.power ? 'danger' : 'primary'}" id="pwr">${S.sim.power ? '斷電' : '恢復供電'}</button><button class="btn primary" id="syncBtn">同步（${S.sync.pending}）</button></div>
+          <div class="card"><h3>電源</h3>
+            <div class="toolbar"><button class="btn ${S.sim.power ? 'danger' : 'primary'}" id="pwr">${S.sim.power ? '斷電' : '恢復供電'}</button></div>
           </div>
         </div>
       </div>`;
@@ -503,7 +503,6 @@
     });
     el.querySelectorAll('[data-flow]').forEach(b => b.addEventListener('click', () => { const [d, n] = b.dataset.flow.split(',').map(Number); E.flow(d, n); renderShell(); }));
     $('#pwr').addEventListener('click', () => { E.setPower(!S.sim.power); renderShell(); });
-    $('#syncBtn').addEventListener('click', () => { const n = E.sync(); toast(`同步完成，上傳 ${n} 筆紀錄`); renderShell(); });
   }
 
   // ---------- 資料匯入匯出 ----------
@@ -514,7 +513,11 @@
         <div class="card"><h3>匯入 Excel</h3>
           <input type="file" id="file" accept=".xlsx,.xls"><div class="toolbar" style="margin-top:12px"><a class="btn" href="data/demo-data.xlsx" download>下載範例檔</a></div>
         </div>
-        <div class="card"><h3>匯出報表</h3>
+        <div class="card"><h3>現場資料同步</h3>
+          <div class="row"><span>最後同步</span><span>${E.fmt(S.sync.last)}</span></div>
+          <div class="row"><span>待同步</span><span>${S.sync.pending} 筆</span></div>
+          <button class="btn primary" style="margin-top:12px" id="syncBtn">同步</button>
+          <h3 style="margin-top:18px">匯出報表</h3>
           <div class="toolbar"><button class="btn" id="exAll">匯出整合報表</button><button class="btn" id="exAccess">匯出查閱紀錄</button></div>
           <h3 style="margin-top:18px">重設</h3><button class="btn danger" id="reset">重設資料</button>
         </div>
@@ -542,6 +545,7 @@
       if (user.role === '管理人員') sheets['清潔出勤'] = att;
       exportBook('整合報表', sheets);
     });
+    $('#syncBtn').addEventListener('click', () => { const n = E.sync(); toast(`同步完成，上傳 ${n} 筆紀錄`); renderShell(); });
     $('#exAccess').addEventListener('click', () => exportSheet('查閱紀錄', [['時間', '帳號', '查閱內容']].concat(S.accessLog.map(a => [E.fmt(a.time), a.user, a.target]))));
     $('#reset').addEventListener('click', () => { if (confirm('確定要重設資料嗎？')) { E.reset(); ui.pending = null; toast('已重設資料'); renderShell(); } });
   }

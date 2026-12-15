@@ -155,8 +155,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .drawer-back { position: fixed; inset: 0; background: rgba(15, 28, 24, .35); z-index: 30; display: flex; justify-content: flex-end; }
 .drawer { width: min(460px, 100%); background: var(--surface); height: 100%; padding: 22px; overflow-y: auto; box-shadow: -10px 0 30px rgba(0,0,0,.12); }
 .drawer h3 { margin-top: 0; }
-.drawer .row { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border); }
-.drawer .row span:first-child { color: var(--text-3); }
+.drawer .row, .card .row { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.drawer .row span:first-child, .card .row span:first-child { color: var(--text-3); }
 .toast-box { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 50; }
 .toast { background: #17201d; color: #fff; padding: 10px 14px; border-radius: 10px; box-shadow: var(--shadow); max-width: 360px; font-size: 13px; animation: in .2s ease; }
 .toast.warn { background: #8a5a12; }
