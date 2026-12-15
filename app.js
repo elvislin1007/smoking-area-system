@@ -485,13 +485,7 @@
     if (kc) kc.addEventListener('click', () => {
       const last = sh.find(s => s.is_last);
       const c = S.cleaners.find(x => x.name === (last && last.cleaner)) || S.cleaners.find(x => x.status === '啟用');
-      let r = E.closingReport(c.card_no);
-      if (r.needResult) {
-        openDrawer(`<h3>區內可能仍有人</h3>
-          <div class="grid" style="gap:8px">${['計數誤差', '無法處理'].map(x => `<button class="btn" data-res="${x}">${x}</button>`).join('')}</div>`);
-        document.querySelectorAll('[data-res]').forEach(b => b.addEventListener('click', () => { r = E.closingReport(c.card_no, b.dataset.res); closeDrawer(); setMsg(r.msg); renderShell(); }));
-        return;
-      }
+      const r = E.closingReport(c.card_no);
       setMsg(r.msg); if (!r.ok) toast(r.msg, 'warn'); renderShell();
     });
     const ki = $('#kInc');

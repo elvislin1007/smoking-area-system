@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v2';
+  const STORE_KEY = 'ssams-demo-v3';
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
 
@@ -371,17 +371,13 @@ const Engine = (() => {
     S.sync.pending++;
     clearCache(); save();
   }
-  function closingReport(cardNo, result) {
+  function closingReport(cardNo) {
     const c = cardByNo(cardNo); const now = S.sim.now;
     const sh = currentShift(now);
     if (!c || !sh || !sh.is_last) return { ok: false, msg: '非最後一班，無法關閉回報' };
-    const occ = Math.max(0, occupancyNow() - 1); // 點數含自己，關閉確認時扣除回報的清潔人員本人
-    const res = occ === 0 ? '正常關閉' : result;
-    if (occ > 0 && !result) return { ok: false, needResult: true, occ };
-    S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '關閉回報', shift_id: sh.shift_id, counted_n: occ, result: res });
-    if (res === '無法處理') addIncident({ source: '人工回報', type: '其他', desc: `關閉時區內仍有人（估計 ${occ} 人），清潔人員無法處理` });
+    S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '關閉回報', shift_id: sh.shift_id, counted_n: '', result: '正常關閉' });
     S.sync.pending++; clearCache(); save();
-    return { ok: true, msg: `關閉回報完成：${res}` };
+    return { ok: true, msg: '關閉回報完成' };
   }
   function flow(dir, n = 1) {
     // 模擬現有感測器：進入大多測得到（並肩時較易漏算），離開約每 3～4 人才測到 1 人。
