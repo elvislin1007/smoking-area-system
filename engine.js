@@ -130,7 +130,7 @@ const Engine = (() => {
     const base = siteStatus(now);
     const occ = occupancyNow();
     let state = base.state, rule = base.rule, reason = base.reason;
-    if (state === 'open' && occ >= S.settings.capacity) { state = 'full'; rule = 'R2'; reason = `在場 ${occ} 人，已達上限 ${S.settings.capacity} 人`; }
+    if (state === 'open' && occ >= S.settings.capacity) { state = 'full'; rule = 'R2'; reason = '已達容量上限'; }
     let lock;
     if (!S.sim.power) lock = { locked: false, text: '斷電解鎖（外側未上鎖）', kind: 'bad' };
     else if (S.sim.cardOpenUntil > now) lock = { locked: false, text: '刷卡開門中', kind: 'info' };
@@ -344,24 +344,24 @@ const Engine = (() => {
     const now = S.sim.now;
     if (!c || c.status !== '啟用') {
       S.taps.push({ time: now, card_no: cardNo, name: c ? c.name : '未登錄', type: '無效感應', shift_id: '' });
-      save(); return { ok: false, msg: '無效卡片：此卡未登錄或已停用，不計入出勤。' };
+      save(); return { ok: false, msg: '無效卡片' };
     }
     const st = liveStatus();
     if (st.state === 'closed' && st.lock.locked) {
       S.lockEvents.push({ time: now, type: '刷卡開門', card_no: cardNo, note: c.name });
       S.sim.cardOpenUntil = now + 2 * M;
-      save(); return { ok: true, action: 'door', msg: `${c.name} 刷卡開門，門關上後自動恢復上鎖。` };
+      save(); return { ok: true, action: 'door', msg: '門已開啟' };
     }
     const sh = currentShift(now);
     if (!sh) {
       S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '班別外感應', shift_id: '' });
-      save(); return { ok: true, msg: `${c.name}：目前不在任何班別時段，已記錄為班別外感應（處理方式待確認）。` };
+      save(); return { ok: true, msg: '非班別時段' };
     }
     const has = S.taps.filter(t => t.shift_id === sh.shift_id);
     const type = !has.some(t => t.type === '簽到') ? '簽到' : (!has.some(t => t.type === '簽退') ? '簽退' : '重複感應');
     if (type === '重複感應') {
       S.taps.push({ time: now, card_no: cardNo, name: c.name, type, shift_id: sh.shift_id });
-      save(); return { ok: true, msg: '本班已完成簽到與簽退，記錄為重複感應。' };
+      save(); return { ok: true, msg: '本班已完成簽到與簽退' };
     }
     return { ok: true, action: 'count', type, shift: sh, cleaner: c };
   }
@@ -374,14 +374,14 @@ const Engine = (() => {
   function closingReport(cardNo, result) {
     const c = cardByNo(cardNo); const now = S.sim.now;
     const sh = currentShift(now);
-    if (!c || !sh || !sh.is_last) return { ok: false, msg: '只有最後一班的清潔人員可以執行關閉回報。' };
+    if (!c || !sh || !sh.is_last) return { ok: false, msg: '非最後一班，無法關閉回報' };
     const occ = Math.max(0, occupancyNow() - 1); // 點數含自己，關閉確認時扣除回報的清潔人員本人
     const res = occ === 0 ? '正常關閉' : result;
     if (occ > 0 && !result) return { ok: false, needResult: true, occ };
     S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '關閉回報', shift_id: sh.shift_id, counted_n: occ, result: res });
     if (res === '無法處理') addIncident({ source: '人工回報', type: '其他', desc: `關閉時區內仍有人（估計 ${occ} 人），清潔人員無法處理` });
     S.sync.pending++; clearCache(); save();
-    return { ok: true, msg: `關閉回報完成：${res}。外側門鎖將於關閉時間自動上鎖，內側可隨時開門。` };
+    return { ok: true, msg: `關閉回報完成：${res}` };
   }
   function flow(dir, n = 1) {
     // 模擬現有感測器：進入大多測得到（並肩時較易漏算），離開約每 3～4 人才測到 1 人。
@@ -404,7 +404,7 @@ const Engine = (() => {
   }
   function setPower(on) {
     const now = S.sim.now;
-    if (!on && S.sim.power) { S.lockEvents.push({ time: now, type: '斷電解鎖', card_no: '', note: '模擬斷電' }); S.sim.powerOffAt = now; }
+    if (!on && S.sim.power) { S.lockEvents.push({ time: now, type: '斷電解鎖', card_no: '', note: '' }); S.sim.powerOffAt = now; }
     if (on && !S.sim.power) {
       const mins = Math.round((now - (S.sim.powerOffAt || now)) / M);
       S.lockEvents.push({ time: now, type: '復電', card_no: '', note: `斷電 ${mins} 分鐘` });
