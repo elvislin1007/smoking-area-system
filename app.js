@@ -72,7 +72,7 @@
     destroyCharts();
     document.body.innerHTML = `
       <div class="login-wrap"><form class="login-card" id="loginForm">
-        <div class="login-logo"><div class="logo-mark">吸</div><div><h1>負壓式吸菸區智慧管理系統</h1></div></div>
+        <div class="login-logo"><h1>負壓式吸菸區智慧管理系統</h1></div>
         <p class="sub">信義區公所民政課</p>
         <div class="role-pick">
           <label><input type="radio" name="role" value="管理人員" checked><b>民政課管理人員</b></label>
@@ -104,7 +104,7 @@
     document.body.innerHTML = `
       <div class="app">
         <aside class="sidebar">
-          <div class="brand"><div class="logo-mark">吸</div><div><b>吸菸區智慧管理</b><span>信義商圈吸菸區 A</span></div></div>
+          <div class="brand"><b>吸菸區智慧管理</b></div>
           <nav class="nav">${nav}</nav>
           <div class="sidebar-foot"><b>${esc(user.name)}（${esc(user.role)}）</b>${esc(user.account)}<br><button id="logout">登出</button></div>
         </aside>
@@ -427,7 +427,7 @@
       <div class="device-stage">
         <div class="kiosk">
           <div class="screen">
-            <div class="title">現場顯示．信義商圈吸菸區 A．${E.fmtTime(S.sim.now)}</div>
+            <div class="title">${E.fmtTime(S.sim.now)}</div>
             <div class="sign ${st.state}">${stateText(st.state)}</div>
             <div class="lock-line"><span>門鎖：${esc(st.lock.text)}</span><span>內側：隨時可開</span></div>
             <div class="msg" id="kmsg">${esc(ui.kioskMsg)}</div>
