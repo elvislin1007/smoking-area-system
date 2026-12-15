@@ -250,7 +250,7 @@ const Engine = (() => {
     if (!inOpenHours(now) || inClosure(now)) return 0;
     const c = correctionsFor(key, now);
     const r = c.rates;
-    const [I, O] = eventsBetween(c.lastT, now);
+    const [I, O] = eventsBetween(c.lastT, now + 1); // 含目前時間的事件
     return Math.max(0, Math.min(S.settings.nmax, Math.round(c.lastN + I / r.rin - O / r.rout)));
   }
 
@@ -384,14 +384,23 @@ const Engine = (() => {
     return { ok: true, msg: `關閉回報完成：${res}。外側門鎖將於關閉時間自動上鎖，內側可隨時開門。` };
   }
   function flow(dir, n = 1) {
+    // 模擬現有感測器：進入大多測得到（並肩時較易漏算），離開約每 3～4 人才測到 1 人。
+    // 用累積方式決定是否測到，讓 Demo 結果穩定、可預期。
+    const acc = S.sim.acc || (S.sim.acc = { in: 0, out: 0 });
+    const key = dir ? 'in' : 'out';
+    const p = dir ? (n > 1 ? 0.85 : 1) : 0.28;
+    let detected = 0;
     for (let i = 0; i < n; i++) {
-      const t = S.sim.now + i * 1000;
-      // 模擬現有感測器：多人並肩時只測到部分
-      const p = dir ? (n > 1 ? 0.8 : 0.97) : (n > 1 ? 0.2 : 0.35);
-      if (rnd() < p) S.events.push([t, dir]);
+      acc[key] += p;
+      if (acc[key] >= 1 - 1e-9) {
+        acc[key] -= 1;
+        S.events.push([S.sim.now - (n - 1 - i) * 1000, dir]); // 時間不晚於目前時間
+        detected++;
+      }
     }
     S.events.sort((a, b) => a[0] - b[0]);
     S.sync.pending += n; clearCache(); save();
+    return { actual: n, detected };
   }
   function setPower(on) {
     const now = S.sim.now;

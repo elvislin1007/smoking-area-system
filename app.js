@@ -474,7 +474,7 @@
           </div>
         </div>
         <div class="grid" style="align-content:start">
-          <div class="card"><h3>人流感測器（沿用現有設備）</h3><p class="hint">模擬現有感測器：進入大多能測到，離開常少算；兩人並肩時更容易漏算</p>
+          <div class="card"><h3>人流感測器（沿用現有設備）</h3><p class="hint">按鈕代表實際有人進出。現有感測器進入大多測得到、多人並肩時會漏算；離開大約每 3～4 人才測到 1 人。系統把每次測到的離開換算成約 3.5 人，所以在場人數會跳著減少，並在兩小時定時或清潔人員點數時校正。</p>
             <div class="counter-btns">
               <button class="btn" data-flow="1,1">＋1 人進入</button><button class="btn" data-flow="0,1">＋1 人離開</button>
               <button class="btn" data-flow="1,2">2 人並肩進入</button><button class="btn" data-flow="0,2">2 人並肩離開</button>
@@ -535,7 +535,7 @@
         <div class="grid g2" style="gap:8px">${['門扇', '菸桶', '環境髒亂', '其他'].map(t => `<button class="btn" data-it="${t}">${t}</button>`).join('')}</div>`);
       document.querySelectorAll('[data-it]').forEach(b => b.addEventListener('click', () => { const id = E.addIncident({ source: '人工回報', type: b.dataset.it, desc: '現場回報：' + b.dataset.it }); E.S.sync.pending++; E.save(); closeDrawer(); setMsg(`已記錄異常 ${id}，同步後通知管理人員。`); renderShell(); }));
     });
-    el.querySelectorAll('[data-flow]').forEach(b => b.addEventListener('click', () => { const [d, n] = b.dataset.flow.split(',').map(Number); E.flow(d, n); ui.kioskMsg = `感測器偵測到 ${n} 人${d ? '進入' : '離開'}（可能有漏算）。`; renderShell(); }));
+    el.querySelectorAll('[data-flow]').forEach(b => b.addEventListener('click', () => { const [d, n] = b.dataset.flow.split(',').map(Number); const before = E.occupancyNow(); const r = E.flow(d, n); const after = E.occupancyNow(); ui.kioskMsg = `實際${d ? '進入' : '離開'} ${n} 人，感測器測到 ${r.detected} 人；目前在場 ${before} → ${after} 人。${!d && r.detected === 0 ? '出口感測器常漏算，系統會用偵測率補估，並在下次校正時修正。' : ''}`; renderShell(); }));
     $('#pwr').addEventListener('click', () => { E.setPower(!S.sim.power); ui.kioskMsg = S.sim.power ? '已恢復供電。' : '斷電：外側門鎖已自動解鎖，內側仍可自由開門。'; renderShell(); });
     $('#syncBtn').addEventListener('click', () => { const n = E.sync(); toast(`同步完成，上傳 ${n} 筆紀錄`); renderShell(); });
   }
