@@ -104,7 +104,7 @@
     document.body.innerHTML = `
       <div class="app">
         <aside class="sidebar">
-          <div class="brand"><b>吸菸區智慧管理</b></div>
+          <div class="brand"><b>負壓式吸菸區智慧管理系統</b></div>
           <nav class="nav">${nav}</nav>
           <div class="sidebar-foot"><b>${esc(user.name)}（${esc(user.role)}）</b>${esc(user.account)}<br><button id="logout">登出</button></div>
         </aside>
