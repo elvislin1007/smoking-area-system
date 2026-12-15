@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v1';
+  const STORE_KEY = 'ssams-demo-v2';
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
 

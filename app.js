@@ -488,7 +488,7 @@
       let r = E.closingReport(c.card_no);
       if (r.needResult) {
         openDrawer(`<h3>區內可能仍有人</h3>
-          <div class="grid" style="gap:8px">${['已請離開', '計數誤差', '無法處理'].map(x => `<button class="btn" data-res="${x}">${x}</button>`).join('')}</div>`);
+          <div class="grid" style="gap:8px">${['計數誤差', '無法處理'].map(x => `<button class="btn" data-res="${x}">${x}</button>`).join('')}</div>`);
         document.querySelectorAll('[data-res]').forEach(b => b.addEventListener('click', () => { r = E.closingReport(c.card_no, b.dataset.res); closeDrawer(); setMsg(r.msg); renderShell(); }));
         return;
       }

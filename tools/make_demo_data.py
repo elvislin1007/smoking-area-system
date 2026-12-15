@@ -117,7 +117,7 @@ for tp in taps:
     elif tp['type'] == '關閉回報':
         n = occupancy_at(tp['time'])
         tp['counted_n'] = n
-        tp['result'] = '正常關閉' if n == 0 else '已請離開'
+        tp['result'] = '正常關閉' if n == 0 else '計數誤差'
 
 # 測到的事件
 for a, b, label in truth_people:
