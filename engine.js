@@ -2,7 +2,8 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v3';
+  const STORE_KEY = 'ssams-demo-v4';
+  const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
 
@@ -97,10 +98,10 @@ const Engine = (() => {
         S.sim.pendingExits.push(Math.round(t + stay));
       }
     }
-    // 離開事件（出口偵測率約 28%）
+    // 離開事件（出口有漏算）
     const keep = [];
     for (const x of S.sim.pendingExits) {
-      if (x <= until) { if (rnd() < 0.28) S.events.push([x, 0]); }
+      if (x <= until) { if (rnd() < EXIT_P) S.events.push([x, 0]); }
       else keep.push(x);
     }
     S.sim.pendingExits = keep;
@@ -144,6 +145,12 @@ const Engine = (() => {
     let I = 0, O = 0;
     for (const [t, d] of S.events) { if (t >= a && t < b) { d ? I++ : O++; } }
     return [I, O];
+  }
+  // 區內人數上限：不超過 Nmax，也不超過最近 10 分鐘的估計進入人數（停留時間很短，用來防止誤差累積）
+  const RECENT = 10 * 60 * 1000;
+  function upperAt(t, r) {
+    const [I] = eventsBetween(t - RECENT, t + 1);
+    return Math.min(S.settings.nmax, Math.ceil(I / r.rin));
   }
   function dayKeys() {
     const set = new Set(S.events.map(e => dayKey(e[0])));
@@ -229,7 +236,7 @@ const Engine = (() => {
       const raw = N0 + estIn - estOut;
       let N1;
       if (p.trig === '點數' || p.trig === '關門確認') N1 = p.n;
-      else N1 = Math.max(0, Math.min(st.nmax, Math.round(raw)));
+      else N1 = Math.max(0, Math.min(upperAt(p.t, r), Math.round(raw)));
       const D = raw - N1;
       let cin = estIn - D * r.wIn, cout = estOut + D * r.wOut;
       let floor = false;
@@ -251,7 +258,7 @@ const Engine = (() => {
     const c = correctionsFor(key, now);
     const r = c.rates;
     const [I, O] = eventsBetween(c.lastT, now + 1); // 含目前時間的事件
-    return Math.max(0, Math.min(S.settings.nmax, Math.round(c.lastN + I / r.rin - O / r.rout)));
+    return Math.max(0, Math.min(upperAt(now, r), Math.round(c.lastN + I / r.rin - O / r.rout)));
   }
 
   // 每小時：原始、校正後、真實
@@ -286,12 +293,14 @@ const Engine = (() => {
     const c = correctionsFor(key, uptoMs);
     const r = c.rates; const cap = S.settings.capacity;
     let count = 0, minutes = 0, inFull = false;
-    const end = Math.min(uptoMs || Infinity, c.closeT);
+    const end = Math.min(uptoMs || Infinity, dayStart(key) + hm(S.settings.close));
     let segIdx = 0, N = 0, segStart = c.openT;
     for (let t = c.openT; t < end; t += 5 * M) {
+      const clo = inClosure(t);
+      if (clo) { N = 0; segStart = clo.e; segIdx = c.rows.length; inFull = false; continue; }
       while (segIdx < c.rows.length && c.rows[segIdx].to <= t) { N = c.rows[segIdx].N1; segStart = c.rows[segIdx].to; segIdx++; }
       const [I, O] = eventsBetween(segStart, t);
-      const occ = Math.max(0, Math.round(N + I / r.rin - O / r.rout));
+      const occ = Math.max(0, Math.min(upperAt(t, r), Math.round(N + I / r.rin - O / r.rout)));
       if (occ >= cap) { minutes += 5; if (!inFull) count++; inFull = true; } else inFull = false;
     }
     return { count, minutes };
@@ -303,13 +312,14 @@ const Engine = (() => {
     for (const sh of S.shifts) {
       const s = dayStart(sh.date) + hm(sh.start), e = dayStart(sh.date) + hm(sh.end);
       const taps = S.taps.filter(t => t.shift_id === sh.shift_id || (!t.shift_id && t.time >= s && t.time < e + 30 * M));
-      const inT = taps.find(t => t.type === '簽到'), outT = taps.find(t => t.type === '簽退');
+      const inT = taps.find(t => t.type === '簽到');
+      const outT = taps.find(t => t.type === '簽退' && (!inT || t.card_no === inT.card_no));
       const closeT = taps.find(t => t.type === '關閉回報');
       let status, kind;
       const future = S.sim.now < e;
       if (inT && outT) { status = '正常'; kind = 'ok'; }
       else if (inT && !outT) { status = future ? '清潔中' : '未簽退'; kind = future ? 'info' : 'warn'; }
-      else if (!inT && outT) { status = '未簽到'; kind = 'warn'; }
+      else if (!inT && (outT || closeT)) { status = '未簽到'; kind = 'warn'; }
       else { status = S.sim.now < s ? '尚未開始' : (future ? '待到班' : '未到班'); kind = S.sim.now < s || future ? 'mute' : 'bad'; }
       const note = (S.notes || []).find(n => n.target === sh.shift_id);
       rows.push({ shift: sh, name: (inT || outT || {}).name || sh.cleaner || '—', inT, outT, closeT, status, kind, start: s, end: e,
@@ -327,6 +337,9 @@ const Engine = (() => {
   }
   function autoLockEvents(a, b) {
     if (!S.sim.power) return;
+    const co = S.sim.cardOpenUntil;
+    if (co && co > a && co <= b && siteStatus(co).state === 'closed')
+      S.lockEvents.push({ time: co, type: '自動上鎖', card_no: '', note: '刷卡開門結束' });
     // 依時段自動上鎖、解鎖
     for (let t = Math.ceil(a / (5 * M)) * 5 * M; t <= b; t += 5 * M) {
       const prev = siteStatus(t - 5 * M).state, cur = siteStatus(t).state;
@@ -338,6 +351,10 @@ const Engine = (() => {
     const key = dayKey(ms);
     return S.shifts.filter(s => s.date === key).find(s => ms >= dayStart(key) + hm(s.start) - 30 * M && ms < dayStart(key) + hm(s.end) + 30 * M) || null;
   }
+  // 最後一班關閉回報後、隔天開放前
+  function afterCloseReport(ms) {
+    return S.taps.some(t => t.type === '關閉回報' && t.time <= ms && ms < dayStart(dayKey(t.time)) + DAY + hm(S.settings.open));
+  }
   // 感應：回傳下一步需要的動作
   function tap(cardNo) {
     const c = cardByNo(cardNo);
@@ -347,21 +364,24 @@ const Engine = (() => {
       save(); return { ok: false, msg: '無效卡片' };
     }
     const st = liveStatus();
+    const after = afterCloseReport(now);
+    if (after) S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '關閉後感應', shift_id: '' });
     if (st.state === 'closed' && st.lock.locked) {
-      S.lockEvents.push({ time: now, type: '刷卡開門', card_no: cardNo, note: c.name });
+      S.lockEvents.push({ time: now, type: '刷卡開門', card_no: cardNo, note: '' });
       S.sim.cardOpenUntil = now + 2 * M;
-      save(); return { ok: true, action: 'door', msg: '門已開啟' };
+      S.sync.pending++; save(); return { ok: true, action: 'door', msg: '門已開啟' };
     }
+    if (after) { S.sync.pending++; save(); return { ok: true, msg: '已完成關閉回報' }; }
     const sh = currentShift(now);
     if (!sh) {
       S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '班別外感應', shift_id: '' });
-      save(); return { ok: true, msg: '非班別時段' };
+      S.sync.pending++; save(); return { ok: true, msg: '非班別時段' };
     }
-    const has = S.taps.filter(t => t.shift_id === sh.shift_id);
+    const has = S.taps.filter(t => t.shift_id === sh.shift_id && t.card_no === cardNo);
     const type = !has.some(t => t.type === '簽到') ? '簽到' : (!has.some(t => t.type === '簽退') ? '簽退' : '重複感應');
     if (type === '重複感應') {
       S.taps.push({ time: now, card_no: cardNo, name: c.name, type, shift_id: sh.shift_id });
-      save(); return { ok: true, msg: '本班已完成簽到與簽退' };
+      S.sync.pending++; save(); return { ok: true, msg: '本班已完成簽到與簽退' };
     }
     return { ok: true, action: 'count', type, shift: sh, cleaner: c };
   }
@@ -371,20 +391,24 @@ const Engine = (() => {
     S.sync.pending++;
     clearCache(); save();
   }
+  // 關閉回報：須感應卡片，只限最後一班時段
   function closingReport(cardNo) {
     const c = cardByNo(cardNo); const now = S.sim.now;
+    if (!c || c.status !== '啟用') return { ok: false, msg: '無效卡片' };
     const sh = currentShift(now);
-    if (!c || !sh || !sh.is_last) return { ok: false, msg: '非最後一班，無法關閉回報' };
-    S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '關閉回報', shift_id: sh.shift_id, counted_n: '', result: '正常關閉' });
+    if (!sh || !sh.is_last) return { ok: false, msg: '非最後一班時段，無法關閉回報' };
+    if (S.taps.some(t => t.shift_id === sh.shift_id && t.type === '關閉回報')) return { ok: false, msg: '本班已完成關閉回報' };
+    const est = Math.max(0, occupancyNow() - 1); // 記錄當時估計在場人數（不含回報者）
+    S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '關閉回報', shift_id: sh.shift_id, counted_n: '', est_n: est, result: '正常關閉' });
     S.sync.pending++; clearCache(); save();
     return { ok: true, msg: '關閉回報完成' };
   }
   function flow(dir, n = 1) {
-    // 模擬現有感測器：進入大多測得到（並肩時較易漏算），離開約每 3～4 人才測到 1 人。
+    // 模擬現有感測器：進入大多測得到（並肩時較易漏算），離開會漏算。
     // 用累積方式決定是否測到，讓 Demo 結果穩定、可預期。
     const acc = S.sim.acc || (S.sim.acc = { in: 0, out: 0 });
     const key = dir ? 'in' : 'out';
-    const p = dir ? (n > 1 ? 0.85 : 1) : 0.28;
+    const p = dir ? (n > 1 ? 0.85 : 1) : EXIT_P;
     let detected = 0;
     for (let i = 0; i < n; i++) {
       acc[key] += p;
@@ -406,8 +430,19 @@ const Engine = (() => {
       S.lockEvents.push({ time: now, type: '復電', card_no: '', note: `斷電 ${mins} 分鐘` });
       if (siteStatus(S.sim.powerOffAt || now).state === 'closed' || siteStatus(now).state === 'closed')
         addIncident({ source: '設備', type: '設備故障', desc: `斷電未上鎖 ${mins} 分鐘` });
+      if (siteStatus(now).state === 'closed') S.lockEvents.push({ time: now, type: '自動上鎖', card_no: '', note: '復電' });
     }
     S.sim.power = on; save();
+  }
+  // 斷電期間：現場設備無法記錄的缺漏區間
+  function gaps() {
+    const out = []; let off = null;
+    for (const e of S.lockEvents.slice().sort((a, b) => a.time - b.time)) {
+      if (e.type === '斷電解鎖') off = e.time;
+      else if (e.type === '復電' && off != null) { out.push({ s: off, e: e.time }); off = null; }
+    }
+    if (off != null) out.push({ s: off, e: null });
+    return out;
   }
   function addIncident(x) {
     const id = 'INC-' + String(S.incidents.length + 1).padStart(3, '0');
@@ -449,6 +484,6 @@ const Engine = (() => {
   return {
     get S() { return S; }, load, save, reset, parse, fmt, fmtTime, dayKey, dayStart, hm, H, M, DAY,
     liveStatus, siteStatus, occupancyNow, rates, correctionsFor, hourly, fullStats, attendance, eventsBetween, dayKeys,
-    setNow, tap, confirmTap, closingReport, flow, setPower, addIncident, sync, importWorkbook, clearCache, closures, inOpenHours,
+    setNow, tap, confirmTap, closingReport, flow, setPower, gaps, afterCloseReport, addIncident, sync, importWorkbook, clearCache, closures, inOpenHours,
   };
 })();
