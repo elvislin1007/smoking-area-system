@@ -1,6 +1,5 @@
 /* 負壓式吸菸區智慧管理系統：資料與業務規則
- * BR-01 開放時段與臨時封閉、BR-02 只鎖外側、BR-03 簽到退配對、
- * BR-04/BR-12 人流估計與校正、BR-05 容量提示、BR-06 關閉確認、BR-11 門鎖規則
+ * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
   const STORE_KEY = 'ssams-demo-v1';
@@ -109,7 +108,7 @@ const Engine = (() => {
     S.sim.simulatedUntil = until;
   }
 
-  // ---------- 開放時段與現場狀態（BR-01、BR-02、BR-05、BR-11） ----------
+  // ---------- 開放時段與現場狀態 ----------
   function closures() {
     return S.schedules.filter(s => s.schedule_type === '臨時封閉').map(s => ({ ...s, s: parse(s.start), e: parse(s.end) }));
   }
@@ -140,7 +139,7 @@ const Engine = (() => {
     return { state, rule, reason, occ, lock };
   }
 
-  // ---------- 偵測率（BR-12 ①） ----------
+  // ---------- 偵測率 ----------
   function eventsBetween(a, b) {
     let I = 0, O = 0;
     for (const [t, d] of S.events) { if (t >= a && t < b) { d ? I++ : O++; } }
@@ -203,7 +202,7 @@ const Engine = (() => {
   }
   function clearCache() { for (const k in rateCache) delete rateCache[k]; for (const k in corrCache) delete corrCache[k]; }
 
-  // ---------- 校正（BR-12 ②～⑥） ----------
+  // ---------- 校正 ----------
   const corrCache = {};
   function correctionsFor(key, uptoMs) {
     const ck = key + '|' + (uptoMs || '');
@@ -298,7 +297,7 @@ const Engine = (() => {
     return { count, minutes };
   }
 
-  // ---------- 出勤（BR-03） ----------
+  // ---------- 出勤 ----------
   function attendance() {
     const rows = [];
     for (const sh of S.shifts) {
@@ -328,7 +327,7 @@ const Engine = (() => {
   }
   function autoLockEvents(a, b) {
     if (!S.sim.power) return;
-    // 依時段自動上鎖、解鎖（BR-11）
+    // 依時段自動上鎖、解鎖
     for (let t = Math.ceil(a / (5 * M)) * 5 * M; t <= b; t += 5 * M) {
       const prev = siteStatus(t - 5 * M).state, cur = siteStatus(t).state;
       if (prev !== cur) S.lockEvents.push({ time: t, type: cur === 'closed' ? '自動上鎖' : '自動解鎖', card_no: '', note: siteStatus(t).reason });
@@ -351,12 +350,12 @@ const Engine = (() => {
     if (st.state === 'closed' && st.lock.locked) {
       S.lockEvents.push({ time: now, type: '刷卡開門', card_no: cardNo, note: c.name });
       S.sim.cardOpenUntil = now + 2 * M;
-      save(); return { ok: true, action: 'door', msg: `${c.name} 刷卡開門，門關上後自動恢復上鎖（BR-11）。` };
+      save(); return { ok: true, action: 'door', msg: `${c.name} 刷卡開門，門關上後自動恢復上鎖。` };
     }
     const sh = currentShift(now);
     if (!sh) {
       S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '班別外感應', shift_id: '' });
-      save(); return { ok: true, msg: `${c.name}：目前不在任何班別時段，已記錄為班別外感應（待確認處理方式，TBC-11）。` };
+      save(); return { ok: true, msg: `${c.name}：目前不在任何班別時段，已記錄為班別外感應（處理方式待確認）。` };
     }
     const has = S.taps.filter(t => t.shift_id === sh.shift_id);
     const type = !has.some(t => t.type === '簽到') ? '簽到' : (!has.some(t => t.type === '簽退') ? '簽退' : '重複感應');
@@ -401,7 +400,7 @@ const Engine = (() => {
       const mins = Math.round((now - (S.sim.powerOffAt || now)) / M);
       S.lockEvents.push({ time: now, type: '復電', card_no: '', note: `斷電 ${mins} 分鐘` });
       if (siteStatus(S.sim.powerOffAt || now).state === 'closed' || siteStatus(now).state === 'closed')
-        addIncident({ source: '設備', type: '設備故障', desc: `斷電未上鎖 ${mins} 分鐘（BR-11）` });
+        addIncident({ source: '設備', type: '設備故障', desc: `斷電未上鎖 ${mins} 分鐘` });
     }
     S.sim.power = on; save();
   }

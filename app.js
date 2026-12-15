@@ -65,14 +65,14 @@
         <p class="sub">信義區公所民政課．管理後台 Demo</p>
         <div class="role-pick">
           <label><input type="radio" name="role" value="管理人員" checked><b>民政課管理人員</b><span>可查看全部資料</span></label>
-          <label><input type="radio" name="role" value="維護人員"><b>設備維護人員</b><span>只看設備與異常（BR-08）</span></label>
+          <label><input type="radio" name="role" value="維護人員"><b>設備維護人員</b><span>只看設備與異常</span></label>
         </div>
         <div class="grid" style="gap:12px;margin-bottom:18px">
           <div class="field"><label>帳號</label><input type="text" id="acc" value="admin.xinyi"></div>
           <div class="field"><label>密碼</label><input type="text" value="••••••••" disabled></div>
         </div>
         <button class="btn primary" style="width:100%;justify-content:center;padding:10px" type="submit">登入</button>
-        <p class="login-note">Demo 版不驗證密碼；清潔人員不需帳號，只在現場感應卡片（NFR-04）。</p>
+        <p class="login-note">Demo 版不驗證密碼；清潔人員不需帳號，只在現場感應卡片。</p>
       </form></div><div class="toast-box" id="toasts"></div>`;
     $('input[value="維護人員"]').addEventListener('change', () => { $('#acc').value = 'tech.lee'; });
     $('input[value="管理人員"]').addEventListener('change', () => { $('#acc').value = 'admin.xinyi'; });
@@ -102,7 +102,7 @@
           <div class="topbar">
             <div><div class="crumb">管理後台</div><h2 id="pageTitle"></h2></div>
             <div class="spacer"></div>
-            <span class="sync-pill" title="現場設備離線記錄，同步後才會出現在後台（NFR-01）">最後同步 ${E.fmt(E.S.sync.last)}${E.S.sync.pending ? `．待同步 ${E.S.sync.pending} 筆` : ''}</span>
+            <span class="sync-pill" title="現場設備離線記錄，同步後才會出現在後台">最後同步 ${E.fmt(E.S.sync.last)}${E.S.sync.pending ? `．待同步 ${E.S.sync.pending} 筆` : ''}</span>
             <div class="clock" title="Demo 模擬時鐘">
               <span class="dot" style="background:${st.state === 'open' ? 'var(--ok)' : st.state === 'full' ? 'var(--warn)' : 'var(--text-3)'}"></span>
               <span class="t">${E.fmt(E.S.sim.now)}</span>
@@ -165,7 +165,7 @@
             <div class="light ${st.state}">${st.state === 'open' ? '開放中' : st.state === 'full' ? '已滿' : '已關閉'}</div>
             <div style="flex:1">
               <div class="big">${stateText(st.state)}</div>
-              <div class="meta">${esc(st.reason)}．決策表規則 ${st.rule}</div>
+              <div class="meta">${esc(st.reason)}</div>
               <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${tag('門鎖：' + st.lock.text, st.lock.kind)}${tag('內側機械把手隨時可開門', 'ok')}${S.sim.power ? tag('電源正常', 'mute') : tag('斷電中', 'bad')}</div>
             </div>
             <div style="text-align:right"><div class="kpi"><div class="label" style="justify-content:flex-end">目前在場（校正後）</div><div class="value">${st.occ}<small>/ ${S.settings.capacity} 人</small></div></div></div>
@@ -242,7 +242,7 @@
             <td>${tag(r.status, r.kind)}</td>
             <td>${r.note ? esc(r.note.reason) : `<button class="btn sm" data-note="${r.shift.shift_id}">補註</button>`}</td></tr>`).join('') || `<tr><td colspan="10" class="empty">沒有符合的紀錄</td></tr>`}</tbody>
         </table></div>
-        <p class="legend-note">漏簽只作標示，不作懲處依據（BR-03）。原始紀錄不可刪改，更正以補註方式保留原因（BR-07）。本頁查閱已記錄於查閱紀錄（NFR-03）。</p>
+        <p class="legend-note">漏簽只作標示，不作懲處依據。原始紀錄不可刪改，更正以補註方式保留原因。本頁查閱已記錄於查閱紀錄。</p>
       </div>`;
     el.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { ui.attFilter = b.dataset.f; renderPage(); }));
     $('#attName').addEventListener('change', e => { ui.attName = e.target.value.trim(); renderPage(); });
@@ -286,7 +286,7 @@
       <div class="grid g-2-1" style="margin-bottom:16px">
         <div class="card"><div class="card-head"><div><h3>各時段離開人次：原始 vs 校正後</h3><p class="hint">出口偵測率低，原始離開人次大幅偏少；校正後應接近進入人次</p></div></div><div class="chart-box tall"><canvas id="cFlow"></canvas></div></div>
         <div class="card">
-          <h3>偵測率（BR-12 ①）</h3><p class="hint">${day} 使用的參數</p>
+          <h3>偵測率</h3><p class="hint">${day} 使用的參數</p>
           <div class="grid g2" style="gap:10px;margin-bottom:12px">
             <div class="kpi"><div class="label">進入偵測率 r_in</div><div class="value" style="font-size:24px">${n2(r.rin)}</div></div>
             <div class="kpi"><div class="label">出來偵測率 r_out</div><div class="value" style="font-size:24px">${n2(r.rout)}</div></div>
@@ -297,7 +297,7 @@
         </div>
       </div>
       <div class="card" style="margin-bottom:16px">
-        <div class="card-head"><div><h3>校正紀錄（BR-12 ②～⑥）</h3><p class="hint">每兩小時定時、清潔人員簽到退點數及關門確認時各校正一次；差額超過 ${S.settings.diff_threshold} 人標示為計數異常</p></div></div>
+        <div class="card-head"><div><h3>校正紀錄</h3><p class="hint">每兩小時定時、清潔人員簽到退點數及關門確認時各校正一次；差額超過 ${S.settings.diff_threshold} 人標示為計數異常</p></div></div>
         <div class="table-wrap scroll-y"><table>
           <thead><tr><th>時段</th><th>觸發</th><th class="num">N0</th><th class="num">測到 I／O</th><th class="num">估計進／出</th><th class="num">初算 N</th><th class="num">N1</th><th class="num">差額 D</th><th class="num">校正後進／出</th><th>結果</th></tr></thead>
           <tbody>${c.rows.map(p => `<tr>
@@ -341,24 +341,24 @@
     const locks = S.lockEvents.filter(e => e.time <= S.sim.now).slice().sort((a, b) => b.time - a.time);
     el.innerHTML = `
       <div class="grid g3" style="margin-bottom:16px">
-        <div class="card"><h3>目前門鎖</h3><p class="hint">只鎖外側；內側一律以機械把手或推桿開門（NFR-02）</p>
+        <div class="card"><h3>目前門鎖</h3><p class="hint">只鎖外側；內側一律以機械把手或推桿開門</p>
           <div class="door-visual"><div class="door ${st.lock.locked ? 'locked' : 'unlocked'}"></div>
             <div><div style="font-size:20px;font-weight:700">${esc(st.lock.text)}</div><div class="hint" style="margin:4px 0 0">${stateText(st.state)}．${esc(st.reason)}</div>
             <div style="margin-top:8px">${tag('斷電時自動解鎖', 'info')}</div></div></div>
         </div>
-        <div class="card"><h3>一般開放時段</h3><p class="hint">開放時自動解鎖外側，結束時自動上鎖（BR-11）</p>
+        <div class="card"><h3>一般開放時段</h3><p class="hint">開放時自動解鎖外側，結束時自動上鎖</p>
           <div class="toolbar"><div class="field"><label>開始</label><input type="time" id="openT" value="${S.settings.open}"></div><div class="field"><label>結束</label><input type="text" id="closeT" value="${S.settings.close}" style="width:90px"></div></div>
           <button class="btn primary" id="saveHours" ${user.role !== '管理人員' ? 'disabled' : ''}>儲存開放時段</button>
-          <p class="legend-note">開放邊界（23:59 或 24:00）仍待公所確認（TBC-12）</p>
+          <p class="legend-note">開放邊界（23:59 或 24:00）仍待公所確認</p>
         </div>
-        <div class="card"><h3>新增臨時封閉</h3><p class="hint">例如颱風陸上警報；臨時封閉優先於一般開放（BR-01）</p>
+        <div class="card"><h3>新增臨時封閉</h3><p class="hint">例如颱風陸上警報；臨時封閉優先於一般開放</p>
           <div class="grid" style="gap:8px"><div class="field"><label>開始</label><input type="datetime-local" id="cS"></div><div class="field"><label>結束</label><input type="datetime-local" id="cE"></div><div class="field"><label>原因</label><input type="text" id="cN" placeholder="颱風陸上警報"></div></div>
           <button class="btn primary" style="margin-top:10px" id="addClo" ${user.role !== '管理人員' ? 'disabled' : ''}>新增封閉時段</button>
         </div>
       </div>
       <div class="grid g2">
-        <div class="card"><h3>現場狀態判定（決策表 3.8-1）</h3><p class="hint">目前符合的規則以底色標示</p>
-          <div class="table-wrap"><table><thead><tr><th>條件／規則</th><th>R1</th><th>R2</th><th>R3</th><th>R4</th></tr></thead><tbody>
+        <div class="card"><h3>現場狀態判定</h3><p class="hint">目前符合的規則以底色標示</p>
+          <div class="table-wrap"><table><thead><tr><th>條件／規則</th><th>開放中</th><th>已滿</th><th>一般關閉</th><th>臨時封閉</th></tr></thead><tbody>
             ${[['位於臨時封閉時段', '否', '否', '否', '是'], ['位於一般開放時段', '是', '是', '否', '—'], ['估計在場人數 ≥ 上限', '否', '是', '—', '—'], ['燈號', '開放中', '已滿', '已關閉', '已關閉'], ['外側門鎖', '解鎖', '解鎖', '上鎖', '上鎖'], ['內側', '可開', '可開', '可開', '可開']]
               .map(r => `<tr><td>${r[0]}</td>${r.slice(1).map((v, i) => `<td style="${'R' + (i + 1) === st.rule ? 'background:#e3f0ec;font-weight:600' : ''}">${v}</td>`).join('')}</tr>`).join('')}
           </tbody></table></div>
@@ -367,7 +367,7 @@
             ${cl.map(c => `<tr><td>${E.fmt(c.s)}</td><td>${E.fmt(c.e)}</td><td>${esc(c.note)}</td><td>${user.role === '管理人員' ? `<button class="btn sm danger" data-delclo="${esc(c.schedule_id)}">移除</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">沒有臨時封閉</td></tr>'}
           </tbody></table></div>
         </div>
-        <div class="card"><h3>門鎖紀錄（DR-11）</h3><p class="hint">自動上鎖、自動解鎖、刷卡開門、斷電解鎖與復電</p>
+        <div class="card"><h3>門鎖紀錄</h3><p class="hint">自動上鎖、自動解鎖、刷卡開門、斷電解鎖與復電</p>
           <div class="table-wrap scroll-y"><table><thead><tr><th>時間</th><th>事件</th><th>卡號</th><th>備註</th></tr></thead><tbody>
             ${locks.map(e => `<tr><td>${E.fmt(e.time)}</td><td>${tag(e.type, e.type === '斷電解鎖' ? 'bad' : e.type === '刷卡開門' ? 'info' : e.type === '自動上鎖' ? 'mute' : 'ok')}</td><td>${esc(e.card_no || '—')}</td><td>${esc(e.note || '')}</td></tr>`).join('')}
           </tbody></table></div>
@@ -499,7 +499,7 @@
         if (n > S.settings.nmax + 10) { toast('人數過大，請重新確認', 'warn'); return; }
         const before = E.occupancyNow();
         E.confirmTap(p.card, p.type, p.shift.shift_id, n);
-        ui.kioskMsg = `${p.cleaner.name} ${p.type}成功。點數 ${n} 人（系統原估 ${before} 人），已依點數校正人流（BR-12）。`;
+        ui.kioskMsg = `${p.cleaner.name} ${p.type}成功。點數 ${n} 人（系統原估 ${before} 人），已依點數校正人流。`;
         ui.pending = null; renderShell(); toast(`${p.type}完成，人流已校正`); return;
       }
       if ((p.num || '').length < 2) p.num = (p.num || '') + k;
@@ -511,7 +511,7 @@
       const c = S.cleaners.find(x => x.name === (last && last.cleaner)) || S.cleaners.find(x => x.status === '啟用');
       let r = E.closingReport(c.card_no);
       if (r.needResult) {
-        openDrawer(`<h3>關閉時區內仍有人</h3><p class="hint">系統估計區內還有 ${r.occ} 人。請巡視後選擇處理結果（BR-06）。系統不會因此把人鎖在裡面。</p>
+        openDrawer(`<h3>關閉時區內仍有人</h3><p class="hint">系統估計區內還有 ${r.occ} 人。請巡視後選擇處理結果。系統不會因此把人鎖在裡面。</p>
           <div class="grid" style="gap:8px">${['已請離開', '計數誤差', '無法處理'].map(x => `<button class="btn" data-res="${x}">${x}</button>`).join('')}</div>`);
         document.querySelectorAll('[data-res]').forEach(b => b.addEventListener('click', () => { r = E.closingReport(c.card_no, b.dataset.res); closeDrawer(); setMsg(r.msg); renderShell(); }));
         return;
@@ -520,7 +520,7 @@
     });
     const ki = $('#kInc');
     if (ki) ki.addEventListener('click', () => {
-      openDrawer(`<h3>現場回報異常</h3><p class="hint">清潔人員在讀卡機選擇類型後感應卡片（FR-14）</p>
+      openDrawer(`<h3>現場回報異常</h3><p class="hint">清潔人員在讀卡機選擇類型後感應卡片</p>
         <div class="grid g2" style="gap:8px">${['門扇', '菸桶', '環境髒亂', '其他'].map(t => `<button class="btn" data-it="${t}">${t}</button>`).join('')}</div>`);
       document.querySelectorAll('[data-it]').forEach(b => b.addEventListener('click', () => { const id = E.addIncident({ source: '人工回報', type: b.dataset.it, desc: '現場回報：' + b.dataset.it }); E.S.sync.pending++; E.save(); closeDrawer(); setMsg(`已記錄異常 ${id}，同步後通知管理人員。`); renderShell(); }));
     });
@@ -574,7 +574,7 @@
     const S = E.S, st = S.settings;
     el.innerHTML = `
       <div class="grid g2">
-        <div class="card"><h3>人流與容量</h3><p class="hint">Nmax 與異常門檻待公所確認（TBC-27）</p>
+        <div class="card"><h3>人流與容量</h3><p class="hint">Nmax 與異常門檻待公所確認</p>
           <div class="grid g2" style="gap:12px">
             <div class="field"><label>容量上限（人）</label><input type="number" id="sCap" value="${st.capacity}" min="1"></div>
             <div class="field"><label>區內最多可能人數 Nmax</label><input type="number" id="sNmax" value="${st.nmax}" min="1"></div>
