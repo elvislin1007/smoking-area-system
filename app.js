@@ -53,6 +53,17 @@
   function dayOptions(sel) {
     return E.dayKeys().slice().reverse().map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k}${k === E.dayKey(E.S.sim.now) ? '（今日）' : ''}</option>`).join('');
   }
+  const pad2 = n => String(n).padStart(2, '0');
+  function timeSelect(id, val) {
+    const opts = [];
+    for (let m = 0; m <= 24 * 60; m += 30) { const v = pad2(Math.floor(m / 60)) + ':' + pad2(m % 60); opts.push(`<option value="${v}" ${v === val ? 'selected' : ''}>${v}</option>`); }
+    return `<select id="${id}">${opts.join('')}</select>`;
+  }
+  function dateSelect(id, val, days = 30) {
+    const base = E.dayStart(E.dayKey(E.S.sim.now)); const opts = [];
+    for (let i = 0; i < days; i++) { const k = E.dayKey(base + i * E.DAY); opts.push(`<option value="${k}" ${k === val ? 'selected' : ''}>${k}${i === 0 ? '（今日）' : ''}</option>`); }
+    return `<select id="${id}">${opts.join('')}</select>`;
+  }
   function stateText(s) { return { open: '開放中', full: '已滿，請稍候', closed: '已關閉，請勿進入' }[s]; }
   function openIncidents() { return E.S.incidents.filter(i => i.status !== '已完成').length; }
 
@@ -69,7 +80,7 @@
         </div>
         <div class="grid" style="gap:12px;margin-bottom:18px">
           <div class="field"><label>帳號</label><input type="text" id="acc" value="admin.xinyi"></div>
-          <div class="field"><label>密碼</label><input type="text" value="••••••••" disabled></div>
+          <div class="field"><label>密碼</label><input type="password" value="demo1234" disabled></div>
         </div>
         <button class="btn primary" style="width:100%;justify-content:center;padding:10px" type="submit">登入</button>
         <p class="login-note">Demo 版不驗證密碼；清潔人員不需帳號，只在現場感應卡片。</p>
@@ -347,12 +358,12 @@
             <div style="margin-top:8px">${tag('斷電時自動解鎖', 'info')}</div></div></div>
         </div>
         <div class="card"><h3>一般開放時段</h3><p class="hint">開放時自動解鎖外側，結束時自動上鎖</p>
-          <div class="toolbar"><div class="field"><label>開始</label><input type="time" id="openT" value="${S.settings.open}"></div><div class="field"><label>結束</label><input type="text" id="closeT" value="${S.settings.close}" style="width:90px"></div></div>
+          <div class="toolbar"><div class="field"><label>開始</label>${timeSelect('openT', S.settings.open)}</div><div class="field"><label>結束</label>${timeSelect('closeT', S.settings.close)}</div></div>
           <button class="btn primary" id="saveHours" ${user.role !== '管理人員' ? 'disabled' : ''}>儲存開放時段</button>
           <p class="legend-note">開放邊界（23:59 或 24:00）仍待公所確認</p>
         </div>
         <div class="card"><h3>新增臨時封閉</h3><p class="hint">例如颱風陸上警報；臨時封閉優先於一般開放</p>
-          <div class="grid" style="gap:8px"><div class="field"><label>開始</label><input type="datetime-local" id="cS"></div><div class="field"><label>結束</label><input type="datetime-local" id="cE"></div><div class="field"><label>原因</label><input type="text" id="cN" placeholder="颱風陸上警報"></div></div>
+          <div class="grid" style="gap:8px"><div class="field"><label>開始</label><div class="toolbar" style="margin:0">${dateSelect('cSd')}${timeSelect('cSt', '14:00')}</div></div><div class="field"><label>結束</label><div class="toolbar" style="margin:0">${dateSelect('cEd', E.dayKey(E.S.sim.now + E.DAY))}${timeSelect('cEt', '08:00')}</div></div><div class="field"><label>原因</label><input type="text" id="cN" placeholder="颱風陸上警報"></div></div>
           <button class="btn primary" style="margin-top:10px" id="addClo" ${user.role !== '管理人員' ? 'disabled' : ''}>新增封閉時段</button>
         </div>
       </div>
@@ -373,11 +384,11 @@
           </tbody></table></div>
         </div>
       </div>`;
-    $('#saveHours').addEventListener('click', () => { S.settings.open = $('#openT').value; S.settings.close = $('#closeT').value; E.clearCache(); E.save(); toast('已更新開放時段，同步後套用到現場設備'); renderShell(); });
+    $('#saveHours').addEventListener('click', () => { if ($('#closeT').value <= $('#openT').value) { toast('結束時間必須晚於開始時間', 'warn'); return; } S.settings.open = $('#openT').value; S.settings.close = $('#closeT').value; E.clearCache(); E.save(); toast('已更新開放時段，同步後套用到現場設備'); renderShell(); });
     $('#addClo').addEventListener('click', () => {
-      const s = $('#cS').value, e = $('#cE').value;
-      if (!s || !e || e <= s) { toast('請填寫正確的開始與結束時間', 'warn'); return; }
-      S.schedules.push({ schedule_id: 'S' + String(S.schedules.length + 1).padStart(3, '0'), schedule_type: '臨時封閉', start: s.replace('T', ' '), end: e.replace('T', ' '), note: $('#cN').value || '臨時封閉', set_by: user.name });
+      const s = $('#cSd').value + ' ' + $('#cSt').value, e = $('#cEd').value + ' ' + $('#cEt').value;
+      if (E.parse(e) <= E.parse(s)) { toast('結束時間必須晚於開始時間', 'warn'); return; }
+      S.schedules.push({ schedule_id: 'S' + String(S.schedules.length + 1).padStart(3, '0'), schedule_type: '臨時封閉', start: s, end: e, note: $('#cN').value || '臨時封閉', set_by: user.name });
       E.clearCache(); E.save(); toast('已新增臨時封閉'); renderShell();
     });
     el.querySelectorAll('[data-delclo]').forEach(b => b.addEventListener('click', () => { S.schedules = S.schedules.filter(x => x.schedule_id !== b.dataset.delclo); E.clearCache(); E.save(); renderShell(); }));
@@ -589,7 +600,7 @@
           <div class="table-wrap"><table><thead><tr><th>編號</th><th>姓名</th><th>卡號</th><th>狀態</th><th></th></tr></thead><tbody>
             ${S.cleaners.map(c => `<tr><td>${esc(c.cleaner_id)}</td><td>${esc(c.name)}</td><td>${esc(c.card_no)}</td><td>${tag(c.status, c.status === '啟用' ? 'ok' : 'mute')}</td><td><button class="btn sm" data-tog="${esc(c.cleaner_id)}">${c.status === '啟用' ? '停用' : '啟用'}</button></td></tr>`).join('')}
           </tbody></table></div>
-          <div class="toolbar" style="margin-top:12px"><input type="text" id="nName" placeholder="姓名" style="width:120px"><input type="text" id="nCard" placeholder="卡號，例 NFC-7A30" style="width:170px"><button class="btn primary" id="nAdd">新增</button></div>
+          <div class="toolbar" style="margin-top:12px;align-items:flex-end"><div class="field"><label>姓名</label><input type="text" id="nName" style="width:120px"></div><div class="field"><label>感應卡號</label><input type="text" id="nCard" placeholder="NFC-7A30" style="width:150px"></div><button class="btn primary" id="nAdd">新增</button></div>
         </div>
       </div>`;
     $('#sSave').addEventListener('click', () => {
