@@ -23,7 +23,7 @@
     { group: '管理' },
     { id: 'overview', label: '總覽', icon: 'home' },
     { id: 'attendance', label: '清潔出勤', icon: 'broom', adminOnly: true },
-    { id: 'flow', label: '人流統計與校正', icon: 'users' },
+    { id: 'flow', label: '人流統計', icon: 'users' },
     { id: 'access', label: '門禁與開放時段', icon: 'lock' },
     { id: 'incidents', label: '異常處理', icon: 'alert', badge: true },
     { group: '現場與資料' },
@@ -150,7 +150,7 @@
 
   function renderPage() {
     destroyCharts();
-    const titles = { overview: '總覽', attendance: '清潔出勤', flow: '人流統計與校正', access: '門禁與開放時段', incidents: '異常處理', device: '現場裝置模擬', data: '資料匯入匯出', settings: '系統設定' };
+    const titles = { overview: '總覽', attendance: '清潔出勤', flow: '人流統計', access: '門禁與開放時段', incidents: '異常處理', device: '現場裝置模擬', data: '資料匯入匯出', settings: '系統設定' };
     $('#pageTitle').textContent = titles[page];
     const fn = { overview, attendance, flow, access, incidents, device, data, settings }[page];
     $('#content').innerHTML = '';
@@ -212,7 +212,7 @@
   function recentFeed(n) {
     const S = E.S, now = S.sim.now;
     const items = [];
-    S.taps.filter(t => t.time <= now).slice(-12).forEach(t => items.push({ t: t.time, html: `<b>${esc(t.name)}</b> ${esc(t.type)}${t.counted_n !== '' && t.counted_n != null ? `，點數 ${t.counted_n} 人` : ''}${t.result ? '（' + esc(t.result) + '）' : ''}` }));
+    S.taps.filter(t => t.time <= now).slice(-12).forEach(t => items.push({ t: t.time, html: `<b>${esc(t.name)}</b> ${esc(t.type)}${t.result ? '（' + esc(t.result) + '）' : ''}` }));
     S.lockEvents.filter(e => e.time <= now).slice(-8).forEach(e => items.push({ t: e.time, html: `門鎖：${esc(e.type)}${e.note ? '．' + esc(e.note) : ''}` }));
     S.incidents.filter(i => i.time <= now).slice(-6).forEach(i => items.push({ t: i.time, html: `異常：${esc(i.type)}．${esc(i.desc)}` }));
     return items.sort((a, b) => b.t - a.t).slice(0, n).map(x => `<div class="tl-item"><div class="time">${E.fmt(x.t).slice(5)}</div><div class="bar"><i></i></div><div>${x.html}</div></div>`).join('') || '<div class="empty">尚無紀錄</div>';
@@ -226,10 +226,10 @@
     const counts = {}; rows.forEach(r => counts[r.status] = (counts[r.status] || 0) + 1);
     if (ui.attFilter !== '全部') rows = rows.filter(r => r.status === ui.attFilter);
     if (ui.attName) rows = rows.filter(r => r.name.includes(ui.attName));
-    const statuses = ['全部', '已配對', '未簽退', '無簽到', '未到班', '清潔中'];
+    const statuses = ['全部', '正常', '未簽退', '未簽到', '未到班', '清潔中'];
     el.innerHTML = `
       <div class="grid g4" style="margin-bottom:16px">
-        ${['已配對', '未簽退', '未到班', '無簽到'].map(s => `<div class="card kpi"><div class="label">${s}</div><div class="value">${counts[s] || 0}<small>班</small></div></div>`).join('')}
+        ${['正常', '未簽退', '未到班', '未簽到'].map(s => `<div class="card kpi"><div class="label">${s}</div><div class="value">${counts[s] || 0}<small>班</small></div></div>`).join('')}
       </div>
       <div class="card">
         <div class="toolbar">
@@ -239,22 +239,21 @@
           <button class="btn" id="attExport">匯出 Excel</button>
         </div>
         <div class="table-wrap scroll-y"><table>
-          <thead><tr><th>日期</th><th>班別</th><th>清潔人員</th><th>簽到</th><th>簽退</th><th class="num">停留</th><th class="num">點數（到／離）</th><th>關閉回報</th><th>狀態</th><th>補註</th></tr></thead>
+          <thead><tr><th>日期</th><th>班別</th><th>清潔人員</th><th>簽到</th><th>簽退</th><th class="num">停留</th><th>關閉回報</th><th>狀態</th><th>補註</th></tr></thead>
           <tbody>${rows.map(r => `<tr>
             <td>${r.shift.date}</td><td>${r.shift.start}–${r.shift.end}${r.shift.is_last ? ' ' + tag('最後一班', 'info') : ''}</td><td>${esc(r.name)}</td>
             <td>${r.inT ? E.fmtTime(r.inT.time) : '—'}</td><td>${r.outT ? E.fmtTime(r.outT.time) : '—'}</td>
             <td class="num">${r.minutes != null ? r.minutes + ' 分' : '—'}</td>
-            <td class="num">${r.inT ? r.inT.counted_n : '—'} ／ ${r.outT ? r.outT.counted_n : '—'}</td>
             <td>${r.closeT ? esc(r.closeT.result) : (r.shift.is_last ? '—' : '')}</td>
             <td>${tag(r.status, r.kind)}</td>
-            <td>${r.note ? esc(r.note.reason) : `<button class="btn sm" data-note="${r.shift.shift_id}">補註</button>`}</td></tr>`).join('') || `<tr><td colspan="10" class="empty">沒有符合的紀錄</td></tr>`}</tbody>
+            <td>${r.note ? esc(r.note.reason) : `<button class="btn sm" data-note="${r.shift.shift_id}">補註</button>`}</td></tr>`).join('') || `<tr><td colspan="9" class="empty">沒有符合的紀錄</td></tr>`}</tbody>
         </table></div>
       </div>`;
     el.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { ui.attFilter = b.dataset.f; renderPage(); }));
     $('#attName').addEventListener('change', e => { ui.attName = e.target.value.trim(); renderPage(); });
     el.querySelectorAll('[data-note]').forEach(b => b.addEventListener('click', () => noteDrawer(b.dataset.note)));
-    $('#attExport').addEventListener('click', () => exportSheet('清潔出勤', [['日期', '班別', '清潔人員', '簽到', '簽退', '停留分鐘', '到班點數', '離班點數', '關閉回報', '狀態', '補註']].concat(
-      E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.minutes ?? '', r.inT ? r.inT.counted_n : '', r.outT ? r.outT.counted_n : '', r.closeT ? r.closeT.result : '', r.status, r.note ? r.note.reason : '']))));
+    $('#attExport').addEventListener('click', () => exportSheet('清潔出勤', [['日期', '班別', '清潔人員', '簽到', '簽退', '停留分鐘', '關閉回報', '狀態', '補註']].concat(
+      E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.minutes ?? '', r.closeT ? r.closeT.result : '', r.status, r.note ? r.note.reason : '']))));
   }
   function noteDrawer(shiftId) {
     const sh = E.S.shifts.find(s => s.shift_id === shiftId);
@@ -267,10 +266,9 @@
     });
   }
 
-  // ---------- 人流統計與校正 ----------
+  // ---------- 人流統計 ----------
   function flow(el) {
     const S = E.S, day = reportDay(), upto = uptoFor(day);
-    const c = E.correctionsFor(day, upto);
     const hrs = E.hourly(day, upto);
     const sum = f => hrs.reduce((s, h) => s + (h[f] || 0), 0);
     const peak = hrs.reduce((m, h) => h.cIn > m.cIn ? h : m, hrs[0]);
@@ -290,37 +288,21 @@
       <div class="card" style="margin-bottom:16px">
         <h3>各時段人次</h3><div class="chart-box tall"><canvas id="cFlow"></canvas></div>
       </div>
-      <div class="grid g2">
-        <div class="card">
-          <h3>校正紀錄</h3>
-          <div class="table-wrap scroll-y"><table>
-            <thead><tr><th>時間</th><th>類型</th><th class="num">點數</th><th class="num">進入／離開</th><th>結果</th></tr></thead>
-            <tbody>${c.rows.map(p => `<tr>
-              <td>${E.fmtTime(p.from)}–${E.fmtTime(p.to)}</td>
-              <td>${esc(p.trig)}${p.who ? '．' + esc(p.who) : ''}</td>
-              <td class="num">${p.trig === '定時' ? '—' : p.N1}</td>
-              <td class="num">${n0(p.cin)}／${n0(p.cout)}</td>
-              <td>${p.anomaly ? tag('計數異常', 'bad') : tag('正常', 'ok')}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">無紀錄</td></tr>'}</tbody>
-          </table></div>
-        </div>
         <div class="card">
           <h3>每日彙總</h3>
           <div class="table-wrap scroll-y"><table>
             <thead><tr><th>日期</th><th class="num">進入</th><th class="num">離開</th><th class="num">已滿次數</th></tr></thead>
             <tbody>${daily.slice().reverse().map(d => `<tr><td>${d.k}</td><td class="num">${n0(d.cin)}</td><td class="num">${n0(d.cout)}</td><td class="num">${d.full}</td></tr>`).join('')}</tbody>
           </table></div>
-        </div>
-      </div>`;
+        </div>`;
     $('#day').addEventListener('change', e => { ui.reportDay = e.target.value; renderPage(); });
     charts.flow = new Chart($('#cFlow'), { type: 'bar', data: { labels: hrs.map(h => h.h + ':00'), datasets: [
       { label: '進入', data: hrs.map(h => Math.round(h.cIn)), backgroundColor: '#2f7a69', borderRadius: 4 },
       { label: '離開', data: hrs.map(h => Math.round(h.cOut)), backgroundColor: '#9cc7bb', borderRadius: 4 },
     ] }, options: chartOpts() });
     $('#flowExport').addEventListener('click', () => {
-      const rows = [['時間', '類型', '執行者', '點數', '進入', '離開', '計數異常']]
-        .concat(c.rows.map(p => [E.fmtTime(p.from) + '-' + E.fmtTime(p.to), p.trig, p.who || '', p.trig === '定時' ? '' : p.N1, Math.round(p.cin), Math.round(p.cout), p.anomaly ? '是' : '']));
       const hr = [['時段', '進入', '離開']].concat(hrs.map(h => [h.h + ':00', Math.round(h.cIn), Math.round(h.cOut)]));
-      exportBook('人流報表_' + day, { '校正紀錄': rows, '各時段人次': hr });
+      exportBook('人流報表_' + day, { '各時段人次': hr });
     });
   }
 
@@ -502,7 +484,7 @@
   function data(el) {
     const S = E.S;
     el.innerHTML = `
-      <div class="grid g2" style="margin-bottom:16px">
+      <div class="grid g2">
         <div class="card"><h3>匯入 Excel</h3>
           <input type="file" id="file" accept=".xlsx,.xls"><div class="toolbar" style="margin-top:12px"><a class="btn" href="data/demo-data.xlsx" download>下載範例檔</a></div>
         </div>
@@ -515,18 +497,13 @@
           <h3 style="margin-top:18px">重設</h3><button class="btn danger" id="reset">重設資料</button>
         </div>
       </div>
-      <div class="card"><h3>目前資料量</h3>
-        <div class="grid g4" style="margin-top:8px">
-          ${[['人流事件', S.events.length], ['感應紀錄', S.taps.length], ['班別', S.shifts.length], ['門鎖紀錄', S.lockEvents.length], ['異常', S.incidents.length], ['清潔人員', S.cleaners.length], ['臨時封閉', E.closures().length], ['資料期間', E.dayKeys()[0] + ' ～ ' + E.dayKeys().slice(-1)[0]]]
-            .map(([k, v]) => `<div class="kpi"><div class="label">${k}</div><div class="value" style="font-size:${typeof v === 'string' ? 15 : 24}px">${typeof v === 'number' ? v.toLocaleString() : v}</div></div>`).join('')}
-        </div>
-      </div>`;
+`;
     $('#file').addEventListener('change', async e => {
       const f = e.target.files[0]; if (!f) return;
       try {
         const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
-        const r = E.importWorkbook(wb, XLSX);
-        toast(`匯入完成：人流事件 ${r.events} 筆、感應 ${r.taps} 筆、班別 ${r.shifts} 筆`); renderShell();
+        E.importWorkbook(wb, XLSX);
+        toast('匯入完成'); renderShell();
       } catch (err) { toast('匯入失敗：' + err.message, 'bad'); }
     });
     $('#exAll').addEventListener('click', () => {
@@ -548,26 +525,21 @@
     const S = E.S, st = S.settings;
     el.innerHTML = `
       <div class="grid g2">
-        <div class="card"><h3>人流與容量</h3>
-          <div class="grid g2" style="gap:12px">
-            <div class="field"><label>容量上限（人）</label><input type="number" id="sCap" value="${st.capacity}" min="1"></div>
-            <div class="field"><label>區內人數上限</label><input type="number" id="sNmax" value="${st.nmax}" min="1"></div>
-            <div class="field"><label>計數異常門檻（人）</label><input type="number" id="sThr" value="${st.diff_threshold}" min="1"></div>
-            <div class="field"><label>定時校正間隔（小時）</label><input type="number" id="sInt" value="${st.calib_interval_h}" min="1" max="8"></div>
-          </div>
+        <div class="card"><h3>容量</h3>
+          <div class="field" style="max-width:200px"><label>容量上限（人）</label><input type="number" id="sCap" value="${st.capacity}" min="1"></div>
           <button class="btn primary" style="margin-top:14px" id="sSave">儲存設定</button>
         </div>
         <div class="card"><h3>清潔人員與感應卡</h3>
-          <div class="table-wrap"><table><thead><tr><th>編號</th><th>姓名</th><th>卡號</th><th>狀態</th><th></th></tr></thead><tbody>
-            ${S.cleaners.map(c => `<tr><td>${esc(c.cleaner_id)}</td><td>${esc(c.name)}</td><td>${esc(c.card_no)}</td><td>${tag(c.status, c.status === '啟用' ? 'ok' : 'mute')}</td><td><button class="btn sm" data-tog="${esc(c.cleaner_id)}">${c.status === '啟用' ? '停用' : '啟用'}</button></td></tr>`).join('')}
+          <div class="table-wrap"><table><thead><tr><th>姓名</th><th>卡號</th><th>狀態</th><th></th></tr></thead><tbody>
+            ${S.cleaners.map(c => `<tr><td>${esc(c.name)}</td><td>${esc(c.card_no)}</td><td>${tag(c.status, c.status === '啟用' ? 'ok' : 'mute')}</td><td><button class="btn sm" data-tog="${esc(c.cleaner_id)}">${c.status === '啟用' ? '停用' : '啟用'}</button></td></tr>`).join('')}
           </tbody></table></div>
           <div class="toolbar" style="margin-top:12px;align-items:flex-end"><div class="field"><label>姓名</label><input type="text" id="nName" style="width:120px"></div><div class="field"><label>感應卡號</label><input type="text" id="nCard" style="width:150px"></div><button class="btn primary" id="nAdd">新增</button></div>
         </div>
       </div>`;
     $('#sSave').addEventListener('click', () => {
-      const v = id => Number($(id).value);
-      if (v('#sNmax') < v('#sCap')) { toast('區內人數上限不可小於容量上限', 'warn'); return; }
-      Object.assign(st, { capacity: v('#sCap'), nmax: v('#sNmax'), diff_threshold: v('#sThr'), calib_interval_h: v('#sInt') });
+      const cap = Number($('#sCap').value);
+      if (!(cap >= 1)) { toast('請輸入容量上限', 'warn'); return; }
+      st.capacity = cap; st.nmax = Math.max(st.nmax, cap);
       E.clearCache(); E.save(); toast('設定已儲存'); renderShell();
     });
     el.querySelectorAll('[data-tog]').forEach(b => b.addEventListener('click', () => { const c = S.cleaners.find(x => x.cleaner_id === b.dataset.tog); c.status = c.status === '啟用' ? '停用' : '啟用'; E.save(); renderPage(); }));

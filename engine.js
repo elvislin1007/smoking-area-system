@@ -307,9 +307,9 @@ const Engine = (() => {
       const closeT = taps.find(t => t.type === '關閉回報');
       let status, kind;
       const future = S.sim.now < e;
-      if (inT && outT) { status = '已配對'; kind = 'ok'; }
+      if (inT && outT) { status = '正常'; kind = 'ok'; }
       else if (inT && !outT) { status = future ? '清潔中' : '未簽退'; kind = future ? 'info' : 'warn'; }
-      else if (!inT && outT) { status = '無簽到'; kind = 'warn'; }
+      else if (!inT && outT) { status = '未簽到'; kind = 'warn'; }
       else { status = S.sim.now < s ? '尚未開始' : (future ? '待到班' : '未到班'); kind = S.sim.now < s || future ? 'mute' : 'bad'; }
       const note = (S.notes || []).find(n => n.target === sh.shift_id);
       rows.push({ shift: sh, name: (inT || outT || {}).name || sh.cleaner || '—', inT, outT, closeT, status, kind, start: s, end: e,
