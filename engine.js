@@ -82,7 +82,7 @@ const Engine = (() => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
   const RATE = { 8: 18, 9: 22, 10: 26, 11: 32, 12: 52, 13: 46, 14: 28, 15: 26, 16: 30, 17: 40, 18: 55, 19: 44, 20: 34, 21: 28, 22: 22, 23: 14 };
-  function sensorOk() { return S.sim.power && S.sim.sensor !== '故障'; }
+  function sensorOk() { return S.sim.power && S.sim.sensor !== '斷線'; }
   function simulateBackground(until) {
     let t = S.sim.simulatedUntil;
     if (until <= t) return;
@@ -359,6 +359,7 @@ const Engine = (() => {
   }
   // 感應：回傳下一步需要的動作
   function tap(cardNo) {
+    if (!S.sim.power) return { ok: false, msg: '' }; // 斷電時讀卡機無法運作
     const c = cardByNo(cardNo);
     const now = S.sim.now;
     if (!c || c.status !== '啟用') {
@@ -395,6 +396,7 @@ const Engine = (() => {
   }
   // 關閉回報：須感應卡片，只限最後一班時段
   function closingReport(cardNo) {
+    if (!S.sim.power) return { ok: false, msg: '' };
     const c = cardByNo(cardNo); const now = S.sim.now;
     if (!c || c.status !== '啟用') return { ok: false, msg: '無效卡片' };
     const sh = currentShift(now);
@@ -449,7 +451,7 @@ const Engine = (() => {
       if (off != null) out.push({ s: off, e: null, label });
     };
     scan(S.lockEvents, '斷電解鎖', '復電', '斷電');
-    scan(S.deviceEvents || [], '感測器故障', '感測器恢復', '感測器故障');
+    scan(S.deviceEvents || [], '感測器斷線', '感測器恢復連線', '感測器斷線');
     return out.sort((x, y) => x.s - y.s);
   }
   // 設備自身異常（自動記錄）
@@ -466,15 +468,16 @@ const Engine = (() => {
   function setSensor(ok) {
     S.deviceEvents = S.deviceEvents || [];
     const now = S.sim.now;
-    if (!ok && S.sim.sensor !== '故障') {
-      S.deviceEvents.push({ time: now, type: '感測器故障', note: '人流感測器' });
-      addIncident({ source: '設備', type: '設備故障', desc: '人流感測器無訊號' });
+    if (!ok && S.sim.sensor !== '斷線') {
+      S.deviceEvents.push({ time: now, type: '感測器斷線', note: '人流感測器' });
+      addIncident({ source: '設備', type: '設備故障', desc: '人流感測器斷線（控制器收不到回應）' });
     }
-    if (ok && S.sim.sensor === '故障') S.deviceEvents.push({ time: now, type: '感測器恢復', note: '人流感測器' });
-    S.sim.sensor = ok ? '正常' : '故障'; clearCache(); save();
+    if (ok && S.sim.sensor === '斷線') S.deviceEvents.push({ time: now, type: '感測器恢復連線', note: '人流感測器' });
+    S.sim.sensor = ok ? '正常' : '斷線'; clearCache(); save();
   }
   // 清潔人員現場回報：選擇異常類型並感應卡片
   function reportIncident(cardNo, type) {
+    if (!S.sim.power) return { ok: false, msg: '' };
     const c = cardByNo(cardNo);
     if (!c || c.status !== '啟用') return { ok: false, msg: '無效卡片' };
     S.taps.push({ time: S.sim.now, card_no: cardNo, name: c.name, type: '異常回報', shift_id: '', incident_type: type });

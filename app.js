@@ -384,11 +384,11 @@
     if (ui.incFilter !== '全部') rows = rows.filter(i => i.status === ui.incFilter);
     const c = s => S.incidents.filter(i => i.status === s).length;
     const st = E.liveStatus(), pw = S.sim.power;
-    const dev = [['讀卡機', pw ? (S.sim.battery === '低' ? '電量不足' : '正常') : '斷電'], ['人流感測器', pw ? (S.sim.sensor === '故障' ? '故障' : '正常') : '斷電'], ['現場顯示', pw ? stateText(st.state) : '斷電'], ['外側門鎖', st.lock.text], ['現場控制器', pw ? `正常．待同步 ${S.sync.pending} 筆` : '斷電']];
+    const dev = [['讀卡機', pw ? (S.sim.battery === '低' ? '電量不足' : '正常') : '斷電'], ['人流感測器', pw ? (S.sim.sensor === '斷線' ? '斷線' : '正常') : '斷電'], ['現場顯示', pw ? stateText(st.state) : '斷電'], ['外側門鎖', st.lock.text], ['現場控制器', pw ? `正常．待同步 ${S.sync.pending} 筆` : '斷電']];
     el.innerHTML = `
       <div class="card" style="margin-bottom:16px"><h3>設備狀態</h3>
         <div class="table-wrap"><table><thead><tr><th>設備</th><th>狀態</th></tr></thead><tbody>
-          ${dev.map(([n, v]) => `<tr><td>${n}</td><td>${tag(v, ['斷電', '故障', '電量不足'].includes(v) ? 'bad' : 'ok')}</td></tr>`).join('')}
+          ${dev.map(([n, v]) => `<tr><td>${n}</td><td>${tag(v, ['斷電', '斷線', '電量不足'].includes(v) ? 'bad' : 'ok')}</td></tr>`).join('')}
         </tbody></table></div>
       </div>
       <div class="grid g3" style="margin-bottom:16px">
@@ -437,8 +437,8 @@
     const admin = user.role === '管理人員';
     el.innerHTML = `
       <div class="device-stage">
-        <div class="kiosk">
-          <div class="screen">
+        <div class="kiosk${S.sim.power ? '' : ' off'}">
+          ${!S.sim.power ? '<div class="screen"></div><div class="reader"></div>' : `<div class="screen">
             <div class="title">${E.fmtTime(S.sim.now)}</div>
             <div class="sign ${st.state}">${stateText(st.state)}</div>
             <div class="lock-line"><span>門鎖：${esc(st.lock.text)}</span><span>內側：隨時可開</span></div>
@@ -453,7 +453,7 @@
               ${ui.reportStep === 'type'
                 ? `<div class="sub-actions">${['門扇', '菸桶', '環境髒亂', '其他'].map(t => `<button data-it="${t}">${t}</button>`).join('')}<button data-it="">取消</button></div>`
                 : `<div class="sub-actions"><button id="kClose" ${ui.closeMode ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.closeMode ? '取消關閉回報' : '最後一班：關閉回報'}</button><button id="kInc" ${ui.reportStep ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.reportStep ? '取消回報異常' : '回報異常'}</button></div>`}`}
-          </div>
+          </div>`}
         </div>
         <div class="grid" style="align-content:start">
           <div class="card"><h3>人流</h3>
@@ -472,7 +472,7 @@
             <div class="toolbar">
               <button class="btn ${S.sim.power ? 'danger' : 'primary'}" id="pwr">${S.sim.power ? '斷電' : '恢復供電'}</button>
               <button class="btn ${S.sim.battery === '低' ? 'primary' : 'danger'}" id="bat">${S.sim.battery === '低' ? '更換讀卡機電池' : '讀卡機電量不足'}</button>
-              <button class="btn ${S.sim.sensor === '故障' ? 'primary' : 'danger'}" id="sen">${S.sim.sensor === '故障' ? '修復人流感測器' : '人流感測器故障'}</button>
+              <button class="btn ${S.sim.sensor === '斷線' ? 'primary' : 'danger'}" id="sen">${S.sim.sensor === '斷線' ? '人流感測器恢復連線' : '人流感測器斷線'}</button>
             </div>
           </div>
         </div>
@@ -512,9 +512,9 @@
       ui.reportStep = b.dataset.it || null; ui.kioskMsg = '請感應卡片'; renderPage();
     }));
     el.querySelectorAll('[data-flow]').forEach(b => b.addEventListener('click', () => { const [d, n] = b.dataset.flow.split(',').map(Number); E.flow(d, n); renderShell(); }));
-    $('#pwr').addEventListener('click', () => { E.setPower(!S.sim.power); renderShell(); });
+    $('#pwr').addEventListener('click', () => { E.setPower(!S.sim.power); ui.pending = null; ui.closeMode = false; ui.reportStep = null; ui.kioskMsg = '請感應卡片'; renderShell(); });
     $('#bat').addEventListener('click', () => { E.setBattery(S.sim.battery !== '低'); renderShell(); });
-    $('#sen').addEventListener('click', () => { E.setSensor(S.sim.sensor === '故障'); renderShell(); });
+    $('#sen').addEventListener('click', () => { E.setSensor(S.sim.sensor === '斷線'); renderShell(); });
   }
 
   // ---------- 資料匯入匯出 ----------
