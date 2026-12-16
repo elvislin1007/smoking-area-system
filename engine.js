@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v18';
+  const STORE_KEY = 'ssams-demo-v19';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -88,7 +88,7 @@ const Engine = (() => {
       sync: { last: parse(D.sync.last_sync), pending: 0, device: D.sync.device },
       accessLog: [],
       notes: [],
-      sim: { now: parse('2026-12-15 11:10:00'), power: true, battery: (D.device && D.device.battery) || '正常', sensor: (D.device && D.device.sensor) || '正常', cardOpenUntil: 0, seed: 7, simulatedUntil: parse('2026-12-15 08:00:00') },
+      sim: { now: parse(DEMO_START), power: true, battery: (D.device && D.device.battery) || '正常', sensor: (D.device && D.device.sensor) || '正常', cardOpenUntil: 0, seed: 7, simulatedUntil: parse('2026-12-15 08:00:00') },
     };
     // 今日（12/15）班別
     const today = '2026-12-15';
@@ -125,7 +125,11 @@ const Engine = (() => {
   }
   const RATE = { 8: 18, 9: 22, 10: 26, 11: 32, 12: 52, 13: 46, 14: 28, 15: 26, 16: 30, 17: 40, 18: 55, 19: 44, 20: 34, 21: 28, 22: 22, 23: 14 };
   function sensorOk() { return S.sim.power && S.sim.sensor !== '斷線'; }
+  // 背景人流只用來補齊 Demo 開場前的歷史；開場時間之後的人流只來自手動輸入
+  const DEMO_START = '2026-12-15 11:10:00';
   function simulateBackground(until) {
+    const cap = parse(DEMO_START);
+    if (until > cap) until = cap;
     let t = S.sim.simulatedUntil;
     if (until <= t) return;
     S.sim.pendingExits = S.sim.pendingExits || [];
@@ -148,7 +152,7 @@ const Engine = (() => {
       if (x <= until) { if (rnd() < EXIT_P && sensorOk()) S.events.push([x, 0]); }
       else keep.push(x);
     }
-    S.sim.pendingExits = keep;
+    S.sim.pendingExits = until >= cap ? [] : keep;
     S.events.sort((a, b) => a[0] - b[0]);
     S.sim.simulatedUntil = until;
   }
