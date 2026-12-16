@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v7';
+  const STORE_KEY = 'ssams-demo-v8';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -35,25 +35,30 @@ const Engine = (() => {
   const configOf = st => ({ settings: clone(st.settings), schedules: clone(st.schedules), cleaners: clone(st.cleaners) });
   function CFG() { return S.deviceConfig || S; }
   function configPending() { return JSON.stringify(configOf(S)) !== JSON.stringify(S.deviceConfig || configOf(S)); }
-  // 以「最後同步」為準的後台資料
+  const tOf = x => Array.isArray(x) ? x[0] : x.time;
+  // 由紀錄推出某時間點的設備狀態
+  function deviceStateAt(st, T) {
+    const lastOf = (arr, types) => (arr || []).filter(e => tOf(e) <= T && types.includes(e.type)).sort((a, b) => a.time - b.time).pop();
+    const pw = lastOf(st.lockEvents, ['斷電解鎖', '復電']);
+    const bat = lastOf(st.deviceEvents, ['電量不足', '更換電池']);
+    const sen = lastOf(st.deviceEvents, ['感測器斷線', '感測器恢復連線']);
+    const co = lastOf(st.lockEvents, ['刷卡開門']);
+    const off = pw && pw.type === '斷電解鎖';
+    return { power: !off, powerOffAt: off ? pw.time : 0,
+      battery: bat && bat.type === '電量不足' ? '低' : '正常',
+      sensor: sen && sen.type === '感測器斷線' ? '斷線' : '正常',
+      cardOpenUntil: co && co.time + 2 * M > T ? co.time + 2 * M : 0 };
+  }
+  // 後台：時間照常走，但現場資料只到最後同步
   function withView(fn) {
     if (VIEW) return fn();
     const real = S, T = real.sync.last;
-    const upto = arr => (arr || []).filter(x => (Array.isArray(x) ? x[0] : x.time) <= T);
-    const lastOf = (arr, types) => upto(arr).filter(e => types.includes(e.type)).sort((a, b) => a.time - b.time).pop();
-    const pw = lastOf(real.lockEvents, ['斷電解鎖', '復電']);
-    const bat = lastOf(real.deviceEvents, ['電量不足', '更換電池']);
-    const sen = lastOf(real.deviceEvents, ['感測器斷線', '感測器恢復連線']);
-    const co = lastOf(real.lockEvents, ['刷卡開門']);
+    const upto = arr => (arr || []).filter(x => tOf(x) <= T);
     const snap = {
       ...real,
       taps: upto(real.taps), events: upto(real.events), lockEvents: upto(real.lockEvents),
       incidents: upto(real.incidents), deviceEvents: upto(real.deviceEvents),
-      sim: { ...real.sim, now: T, realNow: real.sim.now,
-        power: !(pw && pw.type === '斷電解鎖'),
-        battery: bat && bat.type === '電量不足' ? '低' : '正常',
-        sensor: sen && sen.type === '感測器斷線' ? '斷線' : '正常',
-        cardOpenUntil: co ? co.time + 2 * M : 0 },
+      sim: { ...real.sim, ...deviceStateAt(real, T), cardOpenUntil: 0, syncAt: T },
     };
     REAL = real; S = snap; VIEW = true; clearCache();
     try { return fn(); } finally { S = real; REAL = null; VIEW = false; clearCache(); }
@@ -168,9 +173,12 @@ const Engine = (() => {
   function liveStatus() {
     const now = S.sim.now;
     const base = siteStatus(now);
-    const occ = occupancyNow();
+    const syncAt = S.sim.syncAt;
+    let occ;
+    if (syncAt != null && syncAt < now) { S.sim.now = syncAt; try { occ = occupancyNow(); } finally { S.sim.now = now; } }
+    else occ = occupancyNow();
     let state = base.state, rule = base.rule, reason = base.reason;
-    if (state === 'open' && occ >= CFG().settings.capacity) { state = 'full'; rule = 'R2'; reason = '已達容量上限'; }
+    if (state === 'open' && syncAt == null && occ >= CFG().settings.capacity) { state = 'full'; rule = 'R2'; reason = '已達容量上限'; }
     let lock;
     if (!S.sim.power) lock = { locked: false, text: '斷電解鎖（外側未上鎖）', kind: 'bad' };
     else if (S.sim.cardOpenUntil > now) lock = { locked: false, text: '刷卡開門中', kind: 'info' };
@@ -356,10 +364,10 @@ const Engine = (() => {
       const closeT = taps.find(t => t.type === '關閉回報');
       let status, kind;
       const future = S.sim.now < e;
-      const real = S.sim.realNow || S.sim.now; // 後台：最後同步之後的紀錄還沒帶回來
+      const syncAt = S.sim.syncAt ?? S.sim.now; // 後台：最後同步之後的紀錄還沒帶回來
       if (inT && outT) { status = '正常'; kind = 'ok'; }
-      else if (real < s) { status = '尚未開始'; kind = 'mute'; }
-      else if (real > S.sim.now && S.sim.now < e + 30 * M) { status = '尚未同步'; kind = 'mute'; }
+      else if (S.sim.now < s) { status = '尚未開始'; kind = 'mute'; }
+      else if (syncAt < S.sim.now && syncAt < e + 30 * M) { status = '尚未同步'; kind = 'mute'; }
       else if (inT && !outT) { status = future ? '清潔中' : '未簽退'; kind = future ? 'info' : 'warn'; }
       else if (!inT && (outT || closeT)) { status = '未簽到'; kind = 'warn'; }
       else { status = S.sim.now < s ? '尚未開始' : (future ? '待到班' : '未到班'); kind = S.sim.now < s || future ? 'mute' : 'bad'; }
@@ -373,9 +381,34 @@ const Engine = (() => {
   // ---------- 現場操作（模擬器） ----------
   function setNow(ms) {
     const before = S.sim.now;
+    if (ms < before) rewind(ms);
     S.sim.now = ms;
     if (ms > before) { autoLockEvents(before, ms); simulateBackground(ms); }
     clearCache(); save();
+  }
+  // 時間往回調：撤回該時間之後產生的紀錄
+  function rewind(t) {
+    const keep = arr => (arr || []).filter(x => tOf(x) <= t);
+    S.taps = keep(S.taps); S.events = keep(S.events); S.lockEvents = keep(S.lockEvents);
+    S.deviceEvents = keep(S.deviceEvents); S.accessLog = keep(S.accessLog); S.notes = keep(S.notes);
+    S.incidents = keep(S.incidents);
+    for (const i of S.incidents) {
+      const n = (i.log || []).length;
+      i.log = keep(i.log);
+      if (i.log.length === n) continue;
+      let status = '待處理', assignee = '', resolution = '';
+      for (const l of i.log) {
+        const st = /→ ([^，\s]+)/.exec(l.text || ''), as = /指派 ([^，]+)/.exec(l.text || ''), rs = /結果：(.+)$/.exec(l.text || '');
+        if (st) status = st[1];
+        if (as) assignee = as[1] === '無' ? '' : as[1];
+        if (rs) resolution = rs[1];
+      }
+      Object.assign(i, { status, assignee, resolution });
+    }
+    S.sim.pendingExits = [];
+    Object.assign(S.sim, deviceStateAt(S, t));
+    S.sim.simulatedUntil = Math.min(S.sim.simulatedUntil, t);
+    S.sync.last = Math.min(S.sync.last, t);
   }
   function autoLockEvents(a, b) {
     if (!S.sim.power) return;

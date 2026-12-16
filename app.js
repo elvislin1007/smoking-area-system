@@ -61,7 +61,7 @@
     return `<select id="${id}">${opts.join('')}</select>`;
   }
   function dateSelect(id, val, days = 30) {
-    const base = E.dayStart(E.dayKey(E.S.sim.realNow || E.S.sim.now)); const opts = [];
+    const base = E.dayStart(E.dayKey(E.S.sim.now)); const opts = [];
     for (let i = 0; i < days; i++) { const k = E.dayKey(base + i * E.DAY); opts.push(`<option value="${k}" ${k === val ? 'selected' : ''}>${k}${i === 0 ? '（今日）' : ''}</option>`); }
     return `<select id="${id}">${opts.join('')}</select>`;
   }
@@ -91,7 +91,7 @@
       e.preventDefault();
       const role = $('input[name=role]:checked').value;
       user = { role, account: $('#acc').value, name: role === '管理人員' ? '承辦人員 黃小姐' : '設備維護 李先生' };
-      page = 'overview'; renderShell();
+      page = 'overview'; renderShell(); startTick();
     });
   }
 
@@ -117,7 +117,6 @@
             <div class="clock">
               <span class="dot" style="background:${st.state === 'open' ? 'var(--ok)' : st.state === 'full' ? 'var(--warn)' : 'var(--text-3)'}"></span>
               <button class="t" id="clockSet">${E.fmt(E.S.sim.now)}</button>
-              <button data-clock="10">＋10 分</button><button data-clock="60">＋1 時</button>
             </div>
           </div>
           <div class="content" id="content"></div>
@@ -126,47 +125,43 @@
       <div id="drawer"></div><div class="toast-box" id="toasts"></div>`;
     document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => { page = b.dataset.nav; if (page === 'attendance') logAccess('查看清潔出勤'); renderShell(); }));
     $('#logout').addEventListener('click', () => { user = null; renderLogin(); });
-    document.querySelectorAll('[data-clock]').forEach(b => b.addEventListener('click', () => moveClock(b.dataset.clock)));
     $('#clockSet').addEventListener('click', openClock);
     renderPage();
   }
-  function moveClock(v) { goTo(E.S.sim.now + Number(v) * E.M); }
   function goTo(t) {
     const now = E.S.sim.now;
-    if (t <= now) { toast('時間只能往後調', 'warn'); return false; }
+    if (t === now) return true;
     for (let d = E.dayStart(E.dayKey(now)) + E.DAY; d <= t; d += E.DAY) ensureShiftsFor(E.dayKey(d));
     E.setNow(t);
     renderShell();
     return true;
   }
-  // 設定時間：日期＋時＋分
+  // 設定時間：可任意前後調整
   function openClock() {
-    const now = E.S.sim.now, d = new Date(now);
-    const p2 = n => String(n).padStart(2, '0');
-    const today = E.dayKey(now);
-    const opt = (n, step, cur) => Array.from({ length: n / step }, (_, i) => i * step).map(v => `<option value="${v}" ${v === cur ? 'selected' : ''}>${p2(v)}</option>`).join('');
-    const quick = [['08:00', '開放'], ['10:00', '早班'], ['12:00', ''], ['18:00', ''], ['22:00', '晚班'], ['23:40', ''], ['24:00', '關閉']];
+    const d = new Date(E.S.sim.now), p2 = n => String(n).padStart(2, '0');
+    const v = `${E.dayKey(E.S.sim.now)}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
     openDrawer(`<h3>設定時間</h3>
-      <div class="row"><span>目前</span><span>${E.fmt(now)}</span></div>
-      <label class="clock-field"><span>日期</span><input type="date" id="cDate" value="${today}" min="${today}"></label>
-      <label class="clock-field"><span>時間</span><span class="clock-hm"><select id="cH">${opt(24, 1, d.getHours())}</select>：<select id="cM">${opt(60, 5, Math.floor(d.getMinutes() / 5) * 5)}</select></span></label>
-      <div class="clock-quick">${quick.map(([t, l]) => `<button class="btn" data-q="${t}">${t}${l ? ' ' + l : ''}</button>`).join('')}</div>
+      <label class="clock-field"><span>日期時間</span><input type="datetime-local" id="cDT" value="${v}" step="60"></label>
       <div class="toolbar" style="margin-top:16px"><button class="btn primary" id="cGo">前往</button><button class="btn" data-close>取消</button></div>`);
-    let nextDay = false; // 24:00 ＝ 隔天 00:00
-    const shiftDate = n => { $('#cDate').value = E.dayKey(E.dayStart($('#cDate').value || today) + n * E.DAY + E.H); };
-    $('#cDate').addEventListener('change', () => { nextDay = false; });
-    document.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => {
-      const [h, m] = b.dataset.q.split(':').map(Number);
-      $('#cH').value = String(h % 24); $('#cM').value = String(m);
-      if (h === 24 && !nextDay) { shiftDate(1); nextDay = true; }
-      else if (h !== 24 && nextDay) { shiftDate(-1); nextDay = false; }
-    }));
     $('#cGo').addEventListener('click', () => {
-      const day = $('#cDate').value;
-      if (!day) { toast('請選擇日期', 'warn'); return; }
-      const t = E.dayStart(day) + Number($('#cH').value) * E.H + Number($('#cM').value) * E.M;
-      if (goTo(t)) closeDrawer();
+      const x = $('#cDT').value; if (!x) return;
+      const [day, hm] = x.split('T');
+      if (goTo(E.dayStart(day) + E.hm(hm))) closeDrawer();
     });
+  }
+  // 時間以正常速度自動前進
+  let tickTimer = null;
+  function startTick() {
+    clearInterval(tickTimer);
+    tickTimer = setInterval(() => {
+      if (!user) return;
+      const now = E.S.sim.now, t = now + E.M;
+      if (E.dayKey(t) !== E.dayKey(now)) ensureShiftsFor(E.dayKey(t));
+      E.setNow(t);
+      const busy = $('#drawer') && $('#drawer').innerHTML.trim() || (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName));
+      if (busy) { const c = $('#clockSet'); if (c) c.textContent = E.fmt(E.S.sim.now); }
+      else { const y = $('#content') ? $('#content').scrollTop : 0, wy = window.scrollY; renderShell(); if ($('#content')) $('#content').scrollTop = y; window.scrollTo(0, wy); }
+    }, 60000);
   }
   function ensureShiftsFor(key) {
     const S = E.S;
@@ -190,7 +185,7 @@
 
   // ---------- 總覽 ----------
   function overview(el) {
-    const S = E.S, now = S.sim.now, day = E.dayKey(S.sim.realNow || now);
+    const S = E.S, now = S.sim.now, day = E.dayKey(now);
     const st = E.liveStatus();
     const hrs = E.hourly(day, now);
     const rawIn = hrs.reduce((s, h) => s + h.rawIn, 0), cIn = hrs.reduce((s, h) => s + h.cIn, 0);
@@ -206,7 +201,7 @@
             <div class="light ${st.state}">${st.state === 'open' ? '開放中' : st.state === 'full' ? '已滿' : '已關閉'}</div>
             <div style="flex:1">
               <div class="big">${stateText(st.state)}</div>
-              <div class="meta">最後同步 ${E.fmt(now)}．${esc(st.reason)}</div>
+              <div class="meta">${esc(st.reason)}</div>
               <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${tag('門鎖：' + st.lock.text, st.lock.kind)}${S.sim.power ? tag('電源正常', 'mute') : tag('斷電中', 'bad')}</div>
             </div>
             <div style="text-align:right"><div class="kpi"><div class="label" style="justify-content:flex-end">同步時在場</div><div class="value">${st.occ}<small>/ ${S.settings.capacity} 人</small></div></div></div>
@@ -347,7 +342,7 @@
     const locks = S.lockEvents.filter(e => e.time <= S.sim.now).slice().sort((a, b) => b.time - a.time);
     el.innerHTML = `
       <div class="grid g3" style="margin-bottom:16px">
-        <div class="card"><h3>門鎖（最後同步）</h3>
+        <div class="card"><h3>門鎖</h3>
           <div class="door-visual"><div class="door ${st.lock.locked ? 'locked' : 'unlocked'}"></div>
             <div><div style="font-size:20px;font-weight:700">${esc(st.lock.text)}</div><div class="hint" style="margin:4px 0 0">${stateText(st.state)}．${esc(st.reason)}</div></div></div>
         </div>
@@ -391,7 +386,7 @@
     const st = E.liveStatus(), pw = S.sim.power;
     const dev = [['讀卡機', pw ? (S.sim.battery === '低' ? '電量不足' : '正常') : '斷電'], ['人流感測器', pw ? (S.sim.sensor === '斷線' ? '斷線' : '正常') : '斷電'], ['現場顯示', pw ? stateText(st.state) : '斷電'], ['外側門鎖', st.lock.text], ['現場控制器', pw ? '正常' : '斷電']];
     el.innerHTML = `
-      <div class="card" style="margin-bottom:16px"><h3>設備狀態（最後同步 ${E.fmt(S.sim.now)}）</h3>
+      <div class="card" style="margin-bottom:16px"><h3>設備狀態（最後同步 ${E.fmt(S.sync.last)}）</h3>
         <div class="table-wrap"><table><thead><tr><th>設備</th><th>狀態</th></tr></thead><tbody>
           ${dev.map(([n, v]) => `<tr><td>${n}</td><td>${tag(v, ['斷電', '斷線', '電量不足'].includes(v) ? 'bad' : 'ok')}</td></tr>`).join('')}
         </tbody></table></div>
