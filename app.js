@@ -61,7 +61,7 @@
     return `<select id="${id}">${opts.join('')}</select>`;
   }
   function dateSelect(id, val, days = 30) {
-    const base = E.dayStart(E.dayKey(E.S.sim.now)); const opts = [];
+    const base = E.dayStart(E.dayKey(E.S.sim.realNow || E.S.sim.now)); const opts = [];
     for (let i = 0; i < days; i++) { const k = E.dayKey(base + i * E.DAY); opts.push(`<option value="${k}" ${k === val ? 'selected' : ''}>${k}${i === 0 ? '（今日）' : ''}</option>`); }
     return `<select id="${id}">${opts.join('')}</select>`;
   }
@@ -113,7 +113,7 @@
           <div class="topbar">
             <div><div class="crumb">管理後台</div><h2 id="pageTitle"></h2></div>
             <div class="spacer"></div>
-            <span class="sync-pill">最後同步 ${E.fmt(E.S.sync.last)}${E.S.sync.pending ? `．待同步 ${E.S.sync.pending} 筆` : ''}</span>
+            <span class="sync-pill">最後同步 ${E.fmt(E.S.sync.last)}</span>
             <div class="clock">
               <span class="dot" style="background:${st.state === 'open' ? 'var(--ok)' : st.state === 'full' ? 'var(--warn)' : 'var(--text-3)'}"></span>
               <button class="t" id="clockSet">${E.fmt(E.S.sim.now)}</button>
@@ -184,12 +184,13 @@
     $('#pageTitle').textContent = titles[page];
     const fn = { overview, attendance, flow, access, incidents, device, data, settings }[page];
     $('#content').innerHTML = '';
-    fn($('#content'));
+    if (page === 'device') fn($('#content'));
+    else E.withView(() => fn($('#content'))); // 後台只看得到最後同步前的資料
   }
 
   // ---------- 總覽 ----------
   function overview(el) {
-    const S = E.S, now = S.sim.now, day = E.dayKey(now);
+    const S = E.S, now = S.sim.now, day = E.dayKey(S.sim.realNow || now);
     const st = E.liveStatus();
     const hrs = E.hourly(day, now);
     const rawIn = hrs.reduce((s, h) => s + h.rawIn, 0), cIn = hrs.reduce((s, h) => s + h.cIn, 0);
@@ -205,10 +206,10 @@
             <div class="light ${st.state}">${st.state === 'open' ? '開放中' : st.state === 'full' ? '已滿' : '已關閉'}</div>
             <div style="flex:1">
               <div class="big">${stateText(st.state)}</div>
-              <div class="meta">${esc(st.reason)}</div>
+              <div class="meta">最後同步 ${E.fmt(now)}．${esc(st.reason)}</div>
               <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${tag('門鎖：' + st.lock.text, st.lock.kind)}${S.sim.power ? tag('電源正常', 'mute') : tag('斷電中', 'bad')}</div>
             </div>
-            <div style="text-align:right"><div class="kpi"><div class="label" style="justify-content:flex-end">目前在場</div><div class="value">${st.occ}<small>/ ${S.settings.capacity} 人</small></div></div></div>
+            <div style="text-align:right"><div class="kpi"><div class="label" style="justify-content:flex-end">同步時在場</div><div class="value">${st.occ}<small>/ ${S.settings.capacity} 人</small></div></div></div>
           </div>
         </div>
         <div class="card">
@@ -281,8 +282,8 @@
     el.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { ui.attFilter = b.dataset.f; renderPage(); }));
     $('#attName').addEventListener('change', e => { ui.attName = e.target.value.trim(); renderPage(); });
     el.querySelectorAll('[data-note]').forEach(b => b.addEventListener('click', () => noteDrawer(b.dataset.note)));
-    $('#attExport').addEventListener('click', () => logAccess('匯出清潔出勤') || exportSheet('清潔出勤', [['日期', '班別', '清潔人員', '簽到', '簽退', '停留分鐘', '關閉回報', '狀態', '補註']].concat(
-      E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.minutes ?? '', r.closeT ? r.closeT.result : '', r.status, r.note ? r.note.reason : '']))));
+    $('#attExport').addEventListener('click', () => E.withView(() => logAccess('匯出清潔出勤') || exportSheet('清潔出勤', [['日期', '班別', '清潔人員', '簽到', '簽退', '停留分鐘', '關閉回報', '狀態', '補註']].concat(
+      E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.minutes ?? '', r.closeT ? r.closeT.result : '', r.status, r.note ? r.note.reason : ''])))));
   }
   function noteDrawer(shiftId) {
     const sh = E.S.shifts.find(s => s.shift_id === shiftId);
@@ -342,7 +343,7 @@
     const locks = S.lockEvents.filter(e => e.time <= S.sim.now).slice().sort((a, b) => b.time - a.time);
     el.innerHTML = `
       <div class="grid g3" style="margin-bottom:16px">
-        <div class="card"><h3>目前門鎖</h3>
+        <div class="card"><h3>門鎖（最後同步）</h3>
           <div class="door-visual"><div class="door ${st.lock.locked ? 'locked' : 'unlocked'}"></div>
             <div><div style="font-size:20px;font-weight:700">${esc(st.lock.text)}</div><div class="hint" style="margin:4px 0 0">${stateText(st.state)}．${esc(st.reason)}</div></div></div>
         </div>
@@ -374,7 +375,7 @@
       S.schedules.push({ schedule_id: 'S' + String(S.schedules.length + 1).padStart(3, '0'), schedule_type: '臨時封閉', start: s, end: e, note: $('#cN').value || '臨時封閉', set_by: user.name });
       E.clearCache(); E.save(); toast('已新增臨時封閉'); renderShell();
     });
-    el.querySelectorAll('[data-delclo]').forEach(b => b.addEventListener('click', () => { S.schedules = S.schedules.filter(x => x.schedule_id !== b.dataset.delclo); E.clearCache(); E.save(); renderShell(); }));
+    el.querySelectorAll('[data-delclo]').forEach(b => b.addEventListener('click', () => { E.S.schedules = E.S.schedules.filter(x => x.schedule_id !== b.dataset.delclo); E.clearCache(); E.save(); renderShell(); }));
   }
 
   // ---------- 異常處理 ----------
@@ -384,9 +385,9 @@
     if (ui.incFilter !== '全部') rows = rows.filter(i => i.status === ui.incFilter);
     const c = s => S.incidents.filter(i => i.status === s).length;
     const st = E.liveStatus(), pw = S.sim.power;
-    const dev = [['讀卡機', pw ? (S.sim.battery === '低' ? '電量不足' : '正常') : '斷電'], ['人流感測器', pw ? (S.sim.sensor === '斷線' ? '斷線' : '正常') : '斷電'], ['現場顯示', pw ? stateText(st.state) : '斷電'], ['外側門鎖', st.lock.text], ['現場控制器', pw ? `正常．待同步 ${S.sync.pending} 筆` : '斷電']];
+    const dev = [['讀卡機', pw ? (S.sim.battery === '低' ? '電量不足' : '正常') : '斷電'], ['人流感測器', pw ? (S.sim.sensor === '斷線' ? '斷線' : '正常') : '斷電'], ['現場顯示', pw ? stateText(st.state) : '斷電'], ['外側門鎖', st.lock.text], ['現場控制器', pw ? '正常' : '斷電']];
     el.innerHTML = `
-      <div class="card" style="margin-bottom:16px"><h3>設備狀態</h3>
+      <div class="card" style="margin-bottom:16px"><h3>設備狀態（最後同步 ${E.fmt(S.sim.now)}）</h3>
         <div class="table-wrap"><table><thead><tr><th>設備</th><th>狀態</th></tr></thead><tbody>
           ${dev.map(([n, v]) => `<tr><td>${n}</td><td>${tag(v, ['斷電', '斷線', '電量不足'].includes(v) ? 'bad' : 'ok')}</td></tr>`).join('')}
         </tbody></table></div>
@@ -525,9 +526,9 @@
       <div class="grid g2">
         <div class="card"><h3>現場資料同步</h3>
           <div class="row"><span>最後同步</span><span>${E.fmt(S.sync.last)}</span></div>
-          <div class="row"><span>待同步</span><span>${S.sync.pending} 筆</span></div>
-          <div class="row"><span>缺漏區間</span><span>${gaps.map(g => E.fmt(g.s) + ' ～ ' + (g.e ? (E.dayKey(g.e) === E.dayKey(g.s) ? E.fmt(g.e).slice(11) : E.fmt(g.e)) : '目前') + '（' + g.label + '）').join('<br>') || '無'}</span></div>
-          <button class="btn primary" style="margin-top:12px" id="syncBtn">同步</button>
+          <div class="row"><span>設定</span><span>${E.configPending() ? '有變更，下次同步時帶到現場' : '現場已是最新'}</span></div>
+          <div class="row"><span>缺漏區間</span><span>${gaps.map(g => E.fmt(g.s) + ' ～ ' + (g.e ? (E.dayKey(g.e) === E.dayKey(g.s) ? E.fmt(g.e).slice(11) : E.fmt(g.e)) : '同步時尚未恢復') + '（' + g.label + '）').join('<br>') || '無'}</span></div>
+          <button class="btn primary" style="margin-top:12px" id="syncBtn">手機 App 連線同步</button>
         </div>
         <div class="card"><h3>匯出報表</h3>
           <div class="toolbar"><button class="btn" id="exAll">匯出整合報表</button>${admin ? '<button class="btn" id="exAccess">匯出查閱紀錄</button>' : ''}</div>
@@ -545,7 +546,7 @@
         toast('匯入完成'); renderShell();
       } catch (err) { toast('匯入失敗：' + err.message, 'bad'); }
     });
-    $('#exAll').addEventListener('click', () => {
+    $('#exAll').addEventListener('click', () => E.withView(() => {
       const daily = [['日期', '進入', '離開', '已滿次數', '已滿分鐘']].concat(E.dayKeys().map(k => { const up = uptoFor(k); const h = E.hourly(k, up); const f = E.fullStats(k, up); return [k, Math.round(h.reduce((s, x) => s + x.cIn, 0)), Math.round(h.reduce((s, x) => s + x.cOut, 0)), f.count, f.minutes]; }));
       const att = [['日期', '班別', '清潔人員', '簽到', '簽退', '狀態']].concat(E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.status]));
       const inc = [['編號', '時間', '來源', '類型', '說明', '狀態', '處理人員', '結果']].concat(S.incidents.map(i => [i.incident_id, E.fmt(i.time), i.source, i.type, i.desc, i.status, i.assignee, i.resolution]));
@@ -557,8 +558,8 @@
         logAccess('匯出整合報表（含清潔出勤）');
       }
       exportBook('整合報表', sheets);
-    });
-    $('#syncBtn').addEventListener('click', () => { const n = E.sync(); toast(`同步完成，上傳 ${n} 筆紀錄`); renderShell(); });
+    }));
+    $('#syncBtn').addEventListener('click', () => { const r = E.sync(); toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
     if (admin) $('#exAccess').addEventListener('click', () => exportSheet('查閱紀錄', [['時間', '帳號', '查閱內容']].concat(S.accessLog.map(a => [E.fmt(a.time), a.user, a.target]))));
     if (admin) $('#reset').addEventListener('click', () => { if (confirm('確定要重設資料嗎？')) { E.reset(); ui.pending = null; toast('已重設資料'); renderShell(); } });
   }

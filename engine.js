@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v5';
+  const STORE_KEY = 'ssams-demo-v6';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -29,6 +29,35 @@ const Engine = (() => {
 
   // ---------- 狀態 ----------
   let S = null;
+  // 現場沒有網路：現場設備用的是上次同步時下載的設定；後台看到的是上次同步時上傳的資料
+  let VIEW = false, REAL = null;
+  const clone = x => JSON.parse(JSON.stringify(x));
+  const configOf = st => ({ settings: clone(st.settings), schedules: clone(st.schedules), cleaners: clone(st.cleaners) });
+  function CFG() { return (VIEW || !S.deviceConfig) ? S : S.deviceConfig; }
+  function configPending() { return JSON.stringify(configOf(S)) !== JSON.stringify(S.deviceConfig || configOf(S)); }
+  // 以「最後同步」為準的後台資料
+  function withView(fn) {
+    if (VIEW) return fn();
+    const real = S, T = real.sync.last;
+    const upto = arr => (arr || []).filter(x => (Array.isArray(x) ? x[0] : x.time) <= T);
+    const lastOf = (arr, types) => upto(arr).filter(e => types.includes(e.type)).sort((a, b) => a.time - b.time).pop();
+    const pw = lastOf(real.lockEvents, ['斷電解鎖', '復電']);
+    const bat = lastOf(real.deviceEvents, ['電量不足', '更換電池']);
+    const sen = lastOf(real.deviceEvents, ['感測器斷線', '感測器恢復連線']);
+    const co = lastOf(real.lockEvents, ['刷卡開門']);
+    const snap = {
+      ...real,
+      taps: upto(real.taps), events: upto(real.events), lockEvents: upto(real.lockEvents),
+      incidents: upto(real.incidents), deviceEvents: upto(real.deviceEvents),
+      sim: { ...real.sim, now: T, realNow: real.sim.now,
+        power: !(pw && pw.type === '斷電解鎖'),
+        battery: bat && bat.type === '電量不足' ? '低' : '正常',
+        sensor: sen && sen.type === '感測器斷線' ? '斷線' : '正常',
+        cardOpenUntil: co ? co.time + 2 * M : 0 },
+    };
+    REAL = real; S = snap; VIEW = true; clearCache();
+    try { return fn(); } finally { S = real; REAL = null; VIEW = false; clearCache(); }
+  }
 
   function fromDemo(D, isDemo = true) {
     const st = {
@@ -64,15 +93,16 @@ const Engine = (() => {
     if (!force) {
       try {
         const raw = localStorage.getItem(STORE_KEY);
-        if (raw) { S = JSON.parse(raw); return S; }
+        if (raw) { S = JSON.parse(raw); if (!S.deviceConfig) S.deviceConfig = configOf(S); return S; }
       } catch (e) { /* 無法使用 localStorage 時改用 Demo 資料 */ }
     }
     S = fromDemo(window.DEMO_DATA);
+    S.deviceConfig = configOf(S);
     simulateBackground(S.sim.now);
     save();
     return S;
   }
-  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* 忽略 */ } }
+  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(REAL || S)); } catch (e) { /* 忽略 */ } }
   function reset() { try { localStorage.removeItem(STORE_KEY); } catch (e) { } return load(true); }
 
   // ---------- 亂數與背景人流（Demo 用） ----------
@@ -113,11 +143,11 @@ const Engine = (() => {
 
   // ---------- 開放時段與現場狀態 ----------
   function closures() {
-    return S.schedules.filter(s => s.schedule_type === '臨時封閉').map(s => ({ ...s, s: parse(s.start), e: parse(s.end) }));
+    return CFG().schedules.filter(s => s.schedule_type === '臨時封閉').map(s => ({ ...s, s: parse(s.start), e: parse(s.end) }));
   }
   function inOpenHours(ms) {
     const ds = dayStart(dayKey(ms));
-    const o = ds + hm(S.settings.open), c = ds + hm(S.settings.close);
+    const o = ds + hm(CFG().settings.open), c = ds + hm(CFG().settings.close);
     return ms >= o && ms < c;
   }
   function inClosure(ms) { return closures().find(c => ms >= c.s && ms < c.e) || null; }
@@ -133,7 +163,7 @@ const Engine = (() => {
     const base = siteStatus(now);
     const occ = occupancyNow();
     let state = base.state, rule = base.rule, reason = base.reason;
-    if (state === 'open' && occ >= S.settings.capacity) { state = 'full'; rule = 'R2'; reason = '已達容量上限'; }
+    if (state === 'open' && occ >= CFG().settings.capacity) { state = 'full'; rule = 'R2'; reason = '已達容量上限'; }
     let lock;
     if (!S.sim.power) lock = { locked: false, text: '斷電解鎖（外側未上鎖）', kind: 'bad' };
     else if (S.sim.cardOpenUntil > now) lock = { locked: false, text: '刷卡開門中', kind: 'info' };
@@ -152,7 +182,7 @@ const Engine = (() => {
   const RECENT = 10 * 60 * 1000;
   function upperAt(t, r) {
     const [I] = eventsBetween(t - RECENT, t + 1);
-    return Math.min(S.settings.nmax, Math.ceil(I / r.rin));
+    return Math.min(CFG().settings.nmax, Math.ceil(I / r.rin));
   }
   function dayKeys() {
     const set = new Set(S.events.map(e => dayKey(e[0])));
@@ -161,7 +191,7 @@ const Engine = (() => {
   }
   const rateCache = {};
   function kRatio(key) {
-    const w = S.settings.rate_window_days || 7;
+    const w = CFG().settings.rate_window_days || 7;
     const keys = dayKeys().filter(k => k < key).slice(-w);
     const use = keys.length ? keys : [key];
     let I = 0, O = 0;
@@ -180,7 +210,7 @@ const Engine = (() => {
     const byDay = {};
     pts.forEach(p => { (byDay[dayKey(p.time)] = byDay[dayKey(p.time)] || []).push(p); });
     for (const d of Object.keys(byDay)) {
-      const ds = dayStart(d); let prevT = ds + hm(S.settings.open), prevN = 0;
+      const ds = dayStart(d); let prevT = ds + hm(CFG().settings.open), prevN = 0;
       for (const p of byDay[d].sort((a, b) => a.time - b.time)) {
         const [I, O] = eventsBetween(prevT, p.time);
         const A = I - O / k, dN = Number(p.counted_n) - prevN;
@@ -188,7 +218,7 @@ const Engine = (() => {
         prevT = p.time; prevN = Number(p.counted_n);
       }
     }
-    const min = S.settings.min_counts_for_rin || 20;
+    const min = CFG().settings.min_counts_for_rin || 20;
     let est = sNN > 0 ? sAN / sNN : null, se = null;
     if (est != null && n > 2) {
       const sse = resid.reduce((s, [A, dN]) => s + (A - est * dN) ** 2, 0);
@@ -293,9 +323,9 @@ const Engine = (() => {
   // 容量已滿時段（以校正後在場人數逐 5 分鐘估計）
   function fullStats(key, uptoMs) {
     const c = correctionsFor(key, uptoMs);
-    const r = c.rates; const cap = S.settings.capacity;
+    const r = c.rates; const cap = CFG().settings.capacity;
     let count = 0, minutes = 0, inFull = false;
-    const end = Math.min(uptoMs || Infinity, dayStart(key) + hm(S.settings.close));
+    const end = Math.min(uptoMs || Infinity, dayStart(key) + hm(CFG().settings.close));
     let segIdx = 0, N = 0, segStart = c.openT;
     for (let t = c.openT; t < end; t += 5 * M) {
       const clo = inClosure(t);
@@ -319,7 +349,10 @@ const Engine = (() => {
       const closeT = taps.find(t => t.type === '關閉回報');
       let status, kind;
       const future = S.sim.now < e;
+      const real = S.sim.realNow || S.sim.now; // 後台：最後同步之後的紀錄還沒帶回來
       if (inT && outT) { status = '正常'; kind = 'ok'; }
+      else if (real < s) { status = '尚未開始'; kind = 'mute'; }
+      else if (real > S.sim.now && S.sim.now < e + 30 * M) { status = '尚未同步'; kind = 'mute'; }
       else if (inT && !outT) { status = future ? '清潔中' : '未簽退'; kind = future ? 'info' : 'warn'; }
       else if (!inT && (outT || closeT)) { status = '未簽到'; kind = 'warn'; }
       else { status = S.sim.now < s ? '尚未開始' : (future ? '待到班' : '未到班'); kind = S.sim.now < s || future ? 'mute' : 'bad'; }
@@ -348,14 +381,14 @@ const Engine = (() => {
       if (prev !== cur) S.lockEvents.push({ time: t, type: cur === 'closed' ? '自動上鎖' : '自動解鎖', card_no: '', note: siteStatus(t).reason });
     }
   }
-  function cardByNo(no) { return S.cleaners.find(c => c.card_no === no); }
+  function cardByNo(no) { return CFG().cleaners.find(c => c.card_no === no); }
   function currentShift(ms) {
     const key = dayKey(ms);
     return S.shifts.filter(s => s.date === key).find(s => ms >= dayStart(key) + hm(s.start) - 30 * M && ms < dayStart(key) + hm(s.end) + 30 * M) || null;
   }
   // 最後一班關閉回報後、隔天開放前
   function afterCloseReport(ms) {
-    return S.taps.some(t => t.type === '關閉回報' && t.time <= ms && ms < dayStart(dayKey(t.time)) + DAY + hm(S.settings.open));
+    return S.taps.some(t => t.type === '關閉回報' && t.time <= ms && ms < dayStart(dayKey(t.time)) + DAY + hm(CFG().settings.open));
   }
   // 感應：回傳下一步需要的動作
   function tap(cardNo) {
@@ -490,10 +523,13 @@ const Engine = (() => {
     S.incidents.push({ incident_id: id, time: S.sim.now, status: '待處理', assignee: '', resolution: '', log: [], ...x });
     save(); return id;
   }
+  // 同步：人員到現場以手機 App 連線現場控制器，上傳紀錄並下載最新設定
   function sync() {
-    const n = S.sync.pending;
-    S.sync.last = S.sim.now; S.sync.pending = 0; save();
-    return n;
+    if (!S.sim.power) return { ok: false, msg: '現場斷電，無法連線' };
+    S.sync.last = S.sim.now; S.sync.pending = 0;
+    S.deviceConfig = configOf(S);
+    clearCache(); save();
+    return { ok: true, msg: '同步完成' };
   }
 
   // ---------- 匯入 Excel ----------
@@ -525,6 +561,6 @@ const Engine = (() => {
   return {
     get S() { return S; }, load, save, reset, parse, fmt, fmtTime, dayKey, dayStart, hm, H, M, DAY,
     liveStatus, siteStatus, occupancyNow, rates, correctionsFor, hourly, fullStats, attendance, eventsBetween, dayKeys,
-    setNow, tap, confirmTap, closingReport, flow, setPower, setBattery, setSensor, reportIncident, gaps, afterCloseReport, addIncident, sync, importWorkbook, clearCache, closures, inOpenHours,
+    withView, configPending, setNow, tap, confirmTap, closingReport, flow, setPower, setBattery, setSensor, reportIncident, gaps, afterCloseReport, addIncident, sync, importWorkbook, clearCache, closures, inOpenHours,
   };
 })();
