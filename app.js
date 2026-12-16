@@ -28,7 +28,7 @@
     { id: 'incidents', label: '異常處理', icon: 'alert', badge: true },
     { group: '現場與資料' },
     { id: 'device', label: '現場裝置模擬', icon: 'device' },
-    { id: 'data', label: '資料匯入匯出', icon: 'data' },
+    { id: 'data', label: '資料同步與匯出', icon: 'data' },
     { id: 'settings', label: '系統設定', icon: 'gear', adminOnly: true },
   ];
 
@@ -175,7 +175,7 @@
 
   function renderPage() {
     destroyCharts();
-    const titles = { overview: '總覽', attendance: '清潔出勤', flow: '人流統計', access: '門禁與開放時段', incidents: '異常處理', device: '現場裝置模擬', data: '資料匯入匯出', settings: '系統設定' };
+    const titles = { overview: '總覽', attendance: '清潔出勤', flow: '人流統計', access: '門禁與開放時段', incidents: '異常處理', device: '現場裝置模擬', data: '資料同步與匯出', settings: '系統設定' };
     $('#pageTitle').textContent = titles[page];
     const fn = { overview, attendance, flow, access, incidents, device, data, settings }[page];
     $('#content').innerHTML = '';
@@ -524,7 +524,7 @@
     $('#appSync').addEventListener('click', () => { const r = E.phoneSync(); toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
   }
 
-  // ---------- 資料匯入匯出 ----------
+  // ---------- 資料同步與匯出 ----------
   function data(el) {
     const S = E.S, admin = user.role === '管理人員';
     const gaps = E.gaps();
@@ -541,20 +541,10 @@
         </div>
         <div class="card"><h3>匯出報表</h3>
           <div class="toolbar"><button class="btn" id="exAll">匯出整合報表</button>${admin ? '<button class="btn" id="exAccess">匯出查閱紀錄</button>' : ''}</div>
-          ${admin ? `<h3 style="margin-top:18px">匯入 Excel</h3>
-          <input type="file" id="file" accept=".xlsx,.xls"><div class="toolbar" style="margin-top:12px"><a class="btn" href="data/demo-data.xlsx" download>下載範例檔</a></div>
-          <h3 style="margin-top:18px">重設</h3><button class="btn danger" id="reset">重設資料</button>` : ''}
+          ${admin ? `<h3 style="margin-top:18px">重設</h3><button class="btn danger" id="reset">重設資料</button>` : ''}
         </div>
       </div>
 `;
-    if (admin) $('#file').addEventListener('change', async e => {
-      const f = e.target.files[0]; if (!f) return;
-      try {
-        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
-        E.importWorkbook(wb, XLSX);
-        toast('匯入完成'); renderShell();
-      } catch (err) { toast('匯入失敗：' + err.message, 'bad'); }
-    });
     $('#exAll').addEventListener('click', () => E.withView(() => {
       const daily = [['日期', '進入', '離開', '已滿次數', '已滿分鐘']].concat(E.dayKeys().map(k => { const up = uptoFor(k); const h = E.hourly(k, up); const f = E.fullStats(k, up); return [k, Math.round(h.reduce((s, x) => s + x.cIn, 0)), Math.round(h.reduce((s, x) => s + x.cOut, 0)), f.count, f.minutes]; }));
       const att = [['日期', '班別', '清潔人員', '簽到', '簽退', '狀態']].concat(E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.status]));

@@ -602,36 +602,10 @@ const Engine = (() => {
     return { ok: true, msg: fresh ? '已上傳手機內的現場資料' : (cfgNew ? '手機內沒有新的現場資料；已下載最新設定' : '手機內沒有新的現場資料') };
   }
 
-  // ---------- 匯入 Excel ----------
-  function importWorkbook(wb, XLSX) {
-    const sh = name => wb.Sheets[name] ? XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: '', raw: false }) : null;
-    const need = ['清潔人員', '班別', '感應紀錄', '人流事件'];
-    const miss = need.filter(n => !wb.Sheets[n]);
-    if (miss.length) throw new Error('缺少工作表：' + miss.join('、'));
-    const D = {
-      settings: S.settings,
-      cleaners: sh('清潔人員').map(r => ({ cleaner_id: r['人員編號'], name: r['姓名'], card_no: r['感應卡號'], status: r['狀態'] || '啟用' })),
-      shifts: sh('班別').map(r => ({ shift_id: r['班別編號'], date: r['日期'], start: r['開始'], end: r['結束'], is_last: r['最後一班'] === '是', cleaner: r['排班人員'] })),
-      taps: sh('感應紀錄').map(r => ({ time: r['時間'], card_no: r['感應卡號'], name: r['姓名'], type: r['類型'], shift_id: r['班別編號'], counted_n: r['點數人數'] === '' ? '' : Number(r['點數人數']), result: r['關閉結果'], incident_type: r['異常類型'] || undefined })),
-      flow_events: sh('人流事件').map(r => [r['時間'], r['方向'] === '進入' ? 1 : 0]),
-      lock_events: (sh('門鎖紀錄') || []).map(r => ({ time: r['時間'], type: r['事件'], card_no: r['感應卡號'], note: r['備註'] })),
-      incidents: (sh('異常紀錄') || []).map(r => ({ incident_id: r['編號'], time: r['發生時間'], source: r['來源'], type: r['類型'], desc: r['說明'], status: r['狀態'], assignee: r['處理人員'] })),
-      schedules: (sh('開放設定') || []).map(r => ({ schedule_id: r['編號'], schedule_type: r['類型'], start: r['開始'], end: r['結束'], note: r['備註'], set_by: r['設定人員'] })),
-      truth_hourly: Object.fromEntries((sh('真實值（僅供驗證）') || []).map(r => [r['時段'], [Number(r['真實進入']), Number(r['真實離開'])]])),
-      sync: { last_sync: fmt(Date.now(), true), device: '匯入資料', pending: 0 },
-    };
-    if (!D.schedules.length) D.schedules = [{ schedule_id: 'S001', schedule_type: '一般開放', start: '08:00', end: '24:00', note: '每日', set_by: '' }];
-    const st = fromDemo(D, false);
-    const last = Math.max(...st.events.map(e => e[0]));
-    st.sim.now = last; st.sim.simulatedUntil = last + DAY * 365;
-    S = st; clearCache(); save();
-    return { events: st.events.length, taps: st.taps.length, shifts: st.shifts.length };
-  }
-
   return {
     INCIDENT_TYPES: ['門扇', '菸桶', '排風設備', '照明', '燈號顯示', '設施損壞'],
     get S() { return S; }, load, save, reset, parse, fmt, fmtTime, dayKey, dayStart, hm, H, M, DAY,
     liveStatus, siteStatus, occupancyNow, rates, correctionsFor, hourly, fullStats, attendance, eventsBetween, dayKeys,
-    withView, configPending, configState, phoneSync, appClose, appClosed, setNow, tap, confirmTap, closingReport, flow, setPower, setBattery, setSensor, reportIncident, gaps, afterCloseReport, addIncident, sync, importWorkbook, clearCache, closures, inOpenHours,
+    withView, configPending, configState, phoneSync, appClose, appClosed, setNow, tap, confirmTap, closingReport, flow, setPower, setBattery, setSensor, reportIncident, gaps, afterCloseReport, addIncident, sync, clearCache, closures, inOpenHours,
   };
 })();
