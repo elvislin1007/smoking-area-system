@@ -175,7 +175,9 @@ inc_rows = [
       (timedelta(hours=5), MAINT, '處理中 → 處理中，結果：門關不緊，已報修，等待廠商排程')]),
     (START + timedelta(days=6, hours=3, minutes=41), '設備', '設備故障', '斷電未上鎖 88 分鐘', '已完成', ADMIN, '確認為配電箱跳電，已復電',
      [(timedelta(hours=5), ADMIN, f'待處理 → 已完成，指派 {ADMIN}，結果：確認為配電箱跳電，已復電')]),
-    (START + timedelta(days=12, hours=18, minutes=5), '設備', '電量不足', '讀卡機電量低於 20%', '待處理', '', '', []),
+    (START + timedelta(days=12, hours=18, minutes=5), '設備', '電量不足', '讀卡機電量低於 20%', '已完成', MAINT, '已更換讀卡機電池',
+     [(timedelta(hours=15), ADMIN, f'待處理 → 處理中，指派 {MAINT}'),
+      (timedelta(hours=16, minutes=35), MAINT, '處理中 → 已完成，結果：已更換讀卡機電池')]),
     (START + timedelta(days=13, hours=22, minutes=40), '人工回報', '環境髒亂', '清潔人員現場回報', '待處理', '', '', []),
 ]
 incidents = []
@@ -186,8 +188,9 @@ for n, (t, src, typ, desc, st, who, res, lg) in enumerate(inc_rows, 1):
         c = shift_cleaner(t)
         taps.append({'time': t, 'card_no': c['card_no'], 'name': c['name'], 'type': '異常回報', 'shift_id': '', 'incident_type': typ})
 taps.sort(key=lambda e: e['time'])
-device = {'battery': '低', 'sensor': '正常'}
-device_events = [{'time': START + timedelta(days=12, hours=18, minutes=5), 'type': '電量不足', 'note': '讀卡機'}]
+device = {'battery': '正常', 'sensor': '正常'}
+device_events = [{'time': START + timedelta(days=12, hours=18, minutes=5), 'type': '電量不足', 'note': '讀卡機'},
+                 {'time': START + timedelta(days=13, hours=10, minutes=40), 'type': '更換電池', 'note': '讀卡機'}]
 
 settings = {'capacity': 8, 'nmax': 12, 'diff_threshold': 20, 'rate_window_days': 7,
             'min_counts_for_rin': 20, 'open': '08:00', 'close': '24:00', 'calib_interval_h': 2}
