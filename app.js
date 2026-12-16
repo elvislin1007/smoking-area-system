@@ -415,16 +415,15 @@
       <div class="grid" style="gap:10px;margin-top:14px">
         <div class="field"><label>處理人員</label><select id="iA">${['', '設備維護 李先生', '承辦人員 黃小姐', '清潔廠商 王組長'].map(a => `<option ${a === i.assignee ? 'selected' : ''} value="${a}">${a || '（未指派）'}</option>`).join('')}</select></div>
         <div class="field"><label>狀態</label><select id="iS">${['待處理', '處理中', '已完成'].map(s => `<option ${s === i.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
-        <div class="field"><label>處理結果</label><textarea id="iR" rows="3">${esc(i.resolution)}</textarea></div>
       </div>
       <div class="toolbar" style="margin-top:14px"><button class="btn primary" id="iSave">儲存</button><button class="btn" data-close>關閉</button></div>
       <h3 style="margin-top:18px;font-size:14px">處理紀錄</h3>
       <div class="timeline">${(i.log || []).slice().reverse().map(l => `<div class="tl-item"><div class="time">${E.fmt(l.time).slice(5)}</div><div class="bar"><i></i></div><div>${esc(l.text)}</div></div>`).join('') || '<div class="hint">尚無紀錄</div>'}</div>`);
     $('#iSave').addEventListener('click', () => {
-      const a = $('#iA').value, s = $('#iS').value, r = $('#iR').value.trim();
-      if (s === '已完成' && !r) { toast('完成前請填寫處理結果', 'warn'); return; }
-      i.log = i.log || []; i.log.push({ time: E.S.sim.now, text: `${user.name}：${i.status} → ${s}${a !== i.assignee ? `，指派 ${a || '無'}` : ''}${r && r !== i.resolution ? `，結果：${r}` : ''}` });
-      i.assignee = a; i.status = s; i.resolution = r; E.save(); closeDrawer(); renderShell(); toast('已更新異常狀態');
+      const a = $('#iA').value, s = $('#iS').value;
+      if (a === i.assignee && s === i.status) { closeDrawer(); return; }
+      i.log = i.log || []; i.log.push({ time: E.S.sim.now, text: `${user.name}：${i.status} → ${s}${a !== i.assignee ? `，指派 ${a || '無'}` : ''}` });
+      i.assignee = a; i.status = s; E.save(); closeDrawer(); renderShell(); toast('已更新異常狀態');
     });
   }
 
@@ -448,7 +447,7 @@
               <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(k => `<button data-k="${k}">${k}</button>`).join('')}</div>
               <div class="sub-actions"><button data-k="back">倒退</button><button data-k="ok" style="border-color:#6fd1a8;color:#fff">確認送出</button><button data-k="cancel">取消</button></div>`
             : ui.reportStep === 'type'
-                ? `<div class="sub-actions">${['門扇', '菸桶', '環境髒亂', '其他'].map(t => `<button data-it="${t}">${t}</button>`).join('')}<button data-it="">取消</button></div>`
+                ? `<div class="sub-actions">${E.INCIDENT_TYPES.map(t => `<button data-it="${t}">${t}</button>`).join('')}<button data-it="">取消</button></div>`
                 : `<div class="sub-actions"><button id="kClose" ${ui.closeMode ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.closeMode ? '取消關閉回報' : '最後一班：關閉回報'}</button><button id="kInc" ${ui.reportStep ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.reportStep ? '取消回報異常' : '回報異常'}</button></div>`}
             </div>
           </div>
@@ -558,7 +557,7 @@
     $('#exAll').addEventListener('click', () => E.withView(() => {
       const daily = [['日期', '進入', '離開', '已滿次數', '已滿分鐘']].concat(E.dayKeys().map(k => { const up = uptoFor(k); const h = E.hourly(k, up); const f = E.fullStats(k, up); return [k, Math.round(h.reduce((s, x) => s + x.cIn, 0)), Math.round(h.reduce((s, x) => s + x.cOut, 0)), f.count, f.minutes]; }));
       const att = [['日期', '班別', '清潔人員', '簽到', '簽退', '狀態']].concat(E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.status]));
-      const inc = [['編號', '時間', '來源', '類型', '說明', '狀態', '處理人員', '結果']].concat(S.incidents.map(i => [i.incident_id, E.fmt(i.time), i.source, i.type, i.desc, i.status, i.assignee, i.resolution]));
+      const inc = [['編號', '時間', '來源', '類型', '說明', '狀態', '處理人員']].concat(S.incidents.map(i => [i.incident_id, E.fmt(i.time), i.source, i.type, i.desc, i.status, i.assignee]));
       const lk = [['時間', '事件', '卡號', '備註']].concat(S.lockEvents.map(e => [E.fmt(e.time), e.type, e.card_no, e.note || '']));
       const sheets = { '每日人流': daily, '異常處理': inc, '門鎖紀錄': lk };
       if (user.role === '管理人員') {

@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v8';
+  const STORE_KEY = 'ssams-demo-v9';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -396,14 +396,13 @@ const Engine = (() => {
       const n = (i.log || []).length;
       i.log = keep(i.log);
       if (i.log.length === n) continue;
-      let status = '待處理', assignee = '', resolution = '';
+      let status = '待處理', assignee = '';
       for (const l of i.log) {
-        const st = /→ ([^，\s]+)/.exec(l.text || ''), as = /指派 ([^，]+)/.exec(l.text || ''), rs = /結果：(.+)$/.exec(l.text || '');
+        const st = /→ ([^，\s]+)/.exec(l.text || ''), as = /指派 ([^，]+)/.exec(l.text || '');
         if (st) status = st[1];
         if (as) assignee = as[1] === '無' ? '' : as[1];
-        if (rs) resolution = rs[1];
       }
-      Object.assign(i, { status, assignee, resolution });
+      Object.assign(i, { status, assignee });
     }
     S.sim.pendingExits = [];
     Object.assign(S.sim, deviceStateAt(S, t));
@@ -568,7 +567,7 @@ const Engine = (() => {
   }
   function addIncident(x) {
     const id = 'INC-' + String(S.incidents.length + 1).padStart(3, '0');
-    S.incidents.push({ incident_id: id, time: S.sim.now, status: '待處理', assignee: '', resolution: '', log: [], ...x });
+    S.incidents.push({ incident_id: id, time: S.sim.now, status: '待處理', assignee: '', log: [], ...x });
     save(); return id;
   }
   // 同步：人員到現場以手機 App 連線現場控制器，上傳紀錄並下載最新設定
@@ -593,7 +592,7 @@ const Engine = (() => {
       taps: sh('感應紀錄').map(r => ({ time: r['時間'], card_no: r['感應卡號'], name: r['姓名'], type: r['類型'], shift_id: r['班別編號'], counted_n: r['點數人數'] === '' ? '' : Number(r['點數人數']), result: r['關閉結果'], incident_type: r['異常類型'] || undefined })),
       flow_events: sh('人流事件').map(r => [r['時間'], r['方向'] === '進入' ? 1 : 0]),
       lock_events: (sh('門鎖紀錄') || []).map(r => ({ time: r['時間'], type: r['事件'], card_no: r['感應卡號'], note: r['備註'] })),
-      incidents: (sh('異常紀錄') || []).map(r => ({ incident_id: r['編號'], time: r['發生時間'], source: r['來源'], type: r['類型'], desc: r['說明'], status: r['狀態'], assignee: r['處理人員'], resolution: r['處理結果'] })),
+      incidents: (sh('異常紀錄') || []).map(r => ({ incident_id: r['編號'], time: r['發生時間'], source: r['來源'], type: r['類型'], desc: r['說明'], status: r['狀態'], assignee: r['處理人員'] })),
       schedules: (sh('開放設定') || []).map(r => ({ schedule_id: r['編號'], schedule_type: r['類型'], start: r['開始'], end: r['結束'], note: r['備註'], set_by: r['設定人員'] })),
       truth_hourly: Object.fromEntries((sh('真實值（僅供驗證）') || []).map(r => [r['時段'], [Number(r['真實進入']), Number(r['真實離開'])]])),
       sync: { last_sync: fmt(Date.now(), true), device: '匯入資料', pending: 0 },
@@ -607,6 +606,7 @@ const Engine = (() => {
   }
 
   return {
+    INCIDENT_TYPES: ['門扇', '菸桶', '排風設備', '照明', '燈號顯示', '設施損壞', '漏水積水', '人員滯留'],
     get S() { return S; }, load, save, reset, parse, fmt, fmtTime, dayKey, dayStart, hm, H, M, DAY,
     liveStatus, siteStatus, occupancyNow, rates, correctionsFor, hourly, fullStats, attendance, eventsBetween, dayKeys,
     withView, configPending, appClose, appClosed, setNow, tap, confirmTap, closingReport, flow, setPower, setBattery, setSensor, reportIncident, gaps, afterCloseReport, addIncident, sync, importWorkbook, clearCache, closures, inOpenHours,

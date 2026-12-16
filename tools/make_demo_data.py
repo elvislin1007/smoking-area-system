@@ -166,24 +166,23 @@ def log(t, who, text):
 
 ADMIN, MAINT = '承辦人員 黃小姐', '設備維護 李先生'
 inc_rows = [
-    # (時間, 來源, 類型, 說明, 狀態, 處理人員, 結果, 處理紀錄)
-    (START + timedelta(days=2, hours=13, minutes=20), '人工回報', '菸桶', '清潔人員現場回報', '已完成', MAINT, '菸桶入口被菸盒塞住，已清除並加貼勿投菸盒告示',
+    # (時間, 來源, 類型, 說明, 狀態, 處理人員, 處理紀錄)
+    (START + timedelta(days=2, hours=13, minutes=20), '人工回報', '菸桶', '清潔人員現場回報', '已完成', MAINT,
      [(timedelta(minutes=40), ADMIN, f'待處理 → 處理中，指派 {MAINT}'),
-      (timedelta(hours=3), MAINT, '處理中 → 已完成，結果：菸桶入口被菸盒塞住，已清除並加貼勿投菸盒告示')]),
-    (START + timedelta(days=5, hours=10, minutes=31), '人工回報', '門扇', '清潔人員現場回報', '處理中', MAINT, '門關不緊，已報修，等待廠商排程',
-     [(timedelta(hours=1), ADMIN, f'待處理 → 處理中，指派 {MAINT}'),
-      (timedelta(hours=5), MAINT, '處理中 → 處理中，結果：門關不緊，已報修，等待廠商排程')]),
-    (START + timedelta(days=6, hours=3, minutes=41), '設備', '設備故障', '斷電未上鎖 88 分鐘', '已完成', ADMIN, '確認為配電箱跳電，已復電',
-     [(timedelta(hours=5), ADMIN, f'待處理 → 已完成，指派 {ADMIN}，結果：確認為配電箱跳電，已復電')]),
-    (START + timedelta(days=12, hours=18, minutes=5), '設備', '電量不足', '讀卡機電量低於 20%', '已完成', MAINT, '已更換讀卡機電池',
+      (timedelta(hours=3), MAINT, '處理中 → 已完成')]),
+    (START + timedelta(days=5, hours=10, minutes=31), '人工回報', '門扇', '清潔人員現場回報', '處理中', MAINT,
+     [(timedelta(hours=1), ADMIN, f'待處理 → 處理中，指派 {MAINT}')]),
+    (START + timedelta(days=6, hours=3, minutes=41), '設備', '設備故障', '斷電未上鎖 88 分鐘', '已完成', ADMIN,
+     [(timedelta(hours=5), ADMIN, f'待處理 → 已完成，指派 {ADMIN}')]),
+    (START + timedelta(days=12, hours=18, minutes=5), '設備', '電量不足', '讀卡機電量低於 20%', '已完成', MAINT,
      [(timedelta(hours=15), ADMIN, f'待處理 → 處理中，指派 {MAINT}'),
-      (timedelta(hours=16, minutes=35), MAINT, '處理中 → 已完成，結果：已更換讀卡機電池')]),
-    (START + timedelta(days=13, hours=22, minutes=40), '人工回報', '環境髒亂', '清潔人員現場回報', '待處理', '', '', []),
+      (timedelta(hours=16, minutes=35), MAINT, '處理中 → 已完成')]),
+    (START + timedelta(days=13, hours=22, minutes=40), '人工回報', '排風設備', '清潔人員現場回報', '待處理', '', []),
 ]
 incidents = []
-for n, (t, src, typ, desc, st, who, res, lg) in enumerate(inc_rows, 1):
+for n, (t, src, typ, desc, st, who, lg) in enumerate(inc_rows, 1):
     incidents.append({'incident_id': f'INC-{n:03d}', 'time': t, 'source': src, 'type': typ, 'desc': desc, 'status': st,
-                      'assignee': who, 'resolution': res, 'log': [log(t + dt, w, x) for dt, w, x in lg]})
+                      'assignee': who, 'log': [log(t + dt, w, x) for dt, w, x in lg]})
     if src == '人工回報':
         c = shift_cleaner(t)
         taps.append({'time': t, 'card_no': c['card_no'], 'name': c['name'], 'type': '異常回報', 'shift_id': '', 'incident_type': typ})
@@ -264,8 +263,8 @@ sheet('感應紀錄', ['時間', '感應卡號', '姓名', '類型', '班別編�
       [[fmt(t['time']), t['card_no'], t['name'], t['type'], t['shift_id'], t.get('counted_n', ''), t.get('result', ''), t.get('incident_type', '')] for t in taps])
 sheet('人流事件', ['時間', '方向'], [[fmt(e['time']), e['direction']] for e in events])
 sheet('門鎖紀錄', ['時間', '事件', '感應卡號', '備註'], [[fmt(e['time']), e['type'], e['card_no'], e.get('note', '')] for e in lock_events])
-sheet('異常紀錄', ['編號', '發生時間', '來源', '類型', '說明', '狀態', '處理人員', '處理結果'],
-      [[i['incident_id'], fmt(i['time']), i['source'], i['type'], i['desc'], i['status'], i['assignee'], i['resolution']] for i in incidents])
+sheet('異常紀錄', ['編號', '發生時間', '來源', '類型', '說明', '狀態', '處理人員'],
+      [[i['incident_id'], fmt(i['time']), i['source'], i['type'], i['desc'], i['status'], i['assignee']] for i in incidents])
 sheet('開放設定', ['編號', '類型', '開始', '結束', '備註', '設定人員'],
       [[s['schedule_id'], s['schedule_type'], s['start'], s['end'], s['note'], s['set_by']] for s in schedules])
 sheet('真實值（僅供驗證）', ['時段', '真實進入', '真實離開'], [[k, v['in'], v['out']] for k, v in sorted(truth_hourly.items())])
