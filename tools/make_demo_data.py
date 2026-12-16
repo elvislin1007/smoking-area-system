@@ -181,11 +181,12 @@ for n, (t, src, typ, desc, st, who, lg) in enumerate(inc_rows, 1):
         sid = sh['shift_id']
         sin = next(x for x in taps if x['shift_id'] == sid and x['type'] == '簽到')
         t = sin['time'] + timedelta(minutes=4)
-    incidents.append({'incident_id': f'INC-{n:03d}', 'time': t, 'source': src, 'type': typ, 'desc': desc, 'status': st,
-                      'assignee': who, 'log': [log(t + dt, w, x) for dt, w, x in lg]})
-    if src == '人工回報':
-        c = shift_cleaner(t)
-        taps.append({'time': t, 'card_no': c['card_no'], 'name': c['name'], 'type': '異常回報', 'shift_id': sid, 'incident_type': typ})
+    inc = {'incident_id': f'INC-{n:03d}', 'time': t, 'source': src, 'type': typ, 'desc': desc, 'status': st,
+           'assignee': who, 'log': [log(t + dt, w, x) for dt, w, x in lg]}
+    if src == '人工回報':  # 回報人＝本班已簽到的清潔人員
+        inc['reporter'], inc['reporter_card'] = sin['name'], sin['card_no']
+        taps.append({'time': t, 'card_no': sin['card_no'], 'name': sin['name'], 'type': '異常回報', 'shift_id': sid, 'incident_type': typ})
+    incidents.append(inc)
 taps.sort(key=lambda e: e['time'])
 device = {'battery': '正常', 'sensor': '正常'}
 device_events = [{'time': START + timedelta(days=12, hours=18, minutes=5), 'type': '電量不足', 'note': '讀卡機'},
@@ -263,8 +264,8 @@ sheet('感應紀錄', ['時間', '感應卡號', '姓名', '類型', '班別編�
       [[fmt(t['time']), t['card_no'], t['name'], t['type'], t['shift_id'], t.get('counted_n', ''), t.get('incident_type', '')] for t in taps])
 sheet('人流事件', ['時間', '方向'], [[fmt(e['time']), e['direction']] for e in events])
 sheet('門鎖紀錄', ['時間', '事件', '感應卡號', '備註'], [[fmt(e['time']), e['type'], e['card_no'], e.get('note', '')] for e in lock_events])
-sheet('異常紀錄', ['編號', '發生時間', '來源', '類型', '說明', '狀態', '處理人員'],
-      [[i['incident_id'], fmt(i['time']), i['source'], i['type'], i['desc'], i['status'], i['assignee']] for i in incidents])
+sheet('異常紀錄', ['編號', '發生時間', '來源', '類型', '說明', '回報人', '狀態', '處理人員'],
+      [[i['incident_id'], fmt(i['time']), i['source'], i['type'], i['desc'], i.get('reporter', ''), i['status'], i['assignee']] for i in incidents])
 sheet('開放設定', ['編號', '類型', '開始', '結束', '備註', '設定人員'],
       [[s['schedule_id'], s['schedule_type'], s['start'], s['end'], s['note'], s['set_by']] for s in schedules])
 sheet('真實值（僅供驗證）', ['時段', '真實進入', '真實離開'], [[k, v['in'], v['out']] for k, v in sorted(truth_hourly.items())])

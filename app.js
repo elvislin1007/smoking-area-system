@@ -42,6 +42,11 @@
     el.className = 'toast ' + kind; el.textContent = msg;
     setTimeout(() => { const box = $('#toasts'); if (box) box.appendChild(el); setTimeout(() => el.remove(), 3600); }, 0); // 等畫面重繪後再顯示
   }
+  // 人工回報顯示回報的清潔人員（維護人員看不到清潔人員姓名）
+  function incDesc(i) {
+    if (i.source !== '人工回報') return i.desc;
+    return user && user.role === '管理人員' && i.reporter ? `清潔人員 ${i.reporter} 回報` : '清潔人員回報';
+  }
   function logAccess(target) { E.S.accessLog.push({ time: E.S.sim.now, user: user.account, target }); E.save(); }
   function tag(text, kind) { return `<span class="tag ${kind}">${esc(text)}</span>`; }
   function destroyCharts() { for (const k in charts) { charts[k].destroy(); delete charts[k]; } }
@@ -240,7 +245,7 @@
     const items = [];
     if (user.role === '管理人員') S.taps.filter(t => t.time <= now).slice(-12).forEach(t => items.push({ t: t.time, html: `<b>${esc(t.name)}</b> ${esc(t.type)}${t.result ? '（' + esc(t.result) + '）' : ''}${t.incident_type ? '（' + esc(t.incident_type) + '）' : ''}` }));
     S.lockEvents.filter(e => e.time <= now).slice(-8).forEach(e => items.push({ t: e.time, html: `門鎖：${esc(e.type)}${e.note ? '．' + esc(e.note) : ''}` }));
-    S.incidents.filter(i => i.time <= now).slice(-6).forEach(i => items.push({ t: i.time, html: `異常：${esc(i.type)}．${esc(i.desc)}` }));
+    S.incidents.filter(i => i.time <= now).slice(-6).forEach(i => items.push({ t: i.time, html: `異常：${esc(i.type)}．${esc(incDesc(i))}` }));
     return items.sort((a, b) => b.t - a.t).slice(0, n).map(x => `<div class="tl-item"><div class="time">${E.fmt(x.t).slice(5)}</div><div class="bar"><i></i></div><div>${x.html}</div></div>`).join('') || '<div class="empty">尚無紀錄</div>';
   }
 
@@ -398,7 +403,7 @@
       <div class="card">
         <div class="toolbar"><div class="seg">${['全部', '待處理', '處理中', '已完成'].map(s => `<button data-f="${s}" class="${ui.incFilter === s ? 'on' : ''}">${s}</button>`).join('')}</div></div>
         <div class="table-wrap"><table><thead><tr><th>編號</th><th>發生時間</th><th>來源</th><th>類型</th><th>說明</th><th>處理人員</th><th>狀態</th><th></th></tr></thead><tbody>
-          ${rows.map(i => `<tr><td>${esc(i.incident_id)}</td><td>${E.fmt(i.time)}</td><td>${esc(i.source)}</td><td>${esc(i.type)}</td><td style="white-space:normal;min-width:220px">${esc(i.desc)}</td><td>${esc(i.assignee || '—')}</td>
+          ${rows.map(i => `<tr><td>${esc(i.incident_id)}</td><td>${E.fmt(i.time)}</td><td>${esc(i.source)}</td><td>${esc(i.type)}</td><td style="white-space:normal;min-width:220px">${esc(incDesc(i))}</td><td>${esc(i.assignee || '—')}</td>
             <td>${tag(i.status, i.status === '已完成' ? 'ok' : i.status === '處理中' ? 'warn' : 'bad')}</td><td><button class="btn sm" data-inc="${esc(i.incident_id)}">處理</button></td></tr>`).join('') || '<tr><td colspan="8" class="empty">沒有符合的異常</td></tr>'}
         </tbody></table></div>
       </div>`;
@@ -410,7 +415,7 @@
     openDrawer(`<h3>${esc(i.incident_id)}．${esc(i.type)}</h3>
       <div class="row"><span>發生時間</span><span>${E.fmt(i.time)}</span></div>
       <div class="row"><span>來源</span><span>${esc(i.source)}</span></div>
-      <div class="row"><span>說明</span><span>${esc(i.desc)}</span></div>
+      <div class="row"><span>說明</span><span>${esc(incDesc(i))}</span></div>
       <div class="grid" style="gap:10px;margin-top:14px">
         <div class="field"><label>處理人員</label><select id="iA">${['', '設備維護 李先生', '承辦人員 黃小姐', '清潔廠商 王組長'].map(a => `<option ${a === i.assignee ? 'selected' : ''} value="${a}">${a || '（未指派）'}</option>`).join('')}</select></div>
         <div class="field"><label>狀態</label><select id="iS">${['待處理', '處理中', '已完成'].map(s => `<option ${s === i.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
@@ -544,7 +549,7 @@
     $('#exAll').addEventListener('click', () => E.withView(() => {
       const daily = [['日期', '進入', '離開', '已滿次數', '已滿分鐘']].concat(E.dayKeys().map(k => { const up = uptoFor(k); const h = E.hourly(k, up); const f = E.fullStats(k, up); return [k, Math.round(h.reduce((s, x) => s + x.cIn, 0)), Math.round(h.reduce((s, x) => s + x.cOut, 0)), f.count, f.minutes]; }));
       const att = [['日期', '班別', '清潔人員', '簽到', '簽退', '狀態']].concat(E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.status]));
-      const inc = [['編號', '時間', '來源', '類型', '說明', '狀態', '處理人員']].concat(S.incidents.map(i => [i.incident_id, E.fmt(i.time), i.source, i.type, i.desc, i.status, i.assignee]));
+      const inc = [['編號', '時間', '來源', '類型', '說明', '狀態', '處理人員']].concat(S.incidents.map(i => [i.incident_id, E.fmt(i.time), i.source, i.type, incDesc(i), i.status, i.assignee]));
       const lk = [['時間', '事件', '卡號', '備註']].concat(S.lockEvents.map(e => [E.fmt(e.time), e.type, e.card_no, e.note || '']));
       const sheets = { '每日人流': daily, '異常處理': inc, '門鎖紀錄': lk };
       if (user.role === '管理人員') {

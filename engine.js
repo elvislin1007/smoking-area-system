@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v14';
+  const STORE_KEY = 'ssams-demo-v16';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -96,8 +96,7 @@ const Engine = (() => {
       st.shifts.push({ shift_id: 'SH151', date: today, start: '10:00', end: '12:00', cleaner: '陳志明' });
       st.shifts.push({ shift_id: 'SH152', date: today, start: '22:00', end: '24:00', cleaner: '林淑芬' });
       st.lockEvents.push({ time: parse(today + ' 08:00:00'), type: '自動解鎖', card_no: '', note: '開放時段' });
-      st.taps.push({ time: parse(today + ' 10:21:10'), card_no: 'NFC-7A22', name: '陳志明', type: '簽到', shift_id: 'SH151', counted_n: 4 });
-      st.taps.push({ time: parse(today + ' 10:33:40'), card_no: 'NFC-7A22', name: '陳志明', type: '簽退', shift_id: 'SH151', counted_n: 3 });
+      st.taps.push({ time: parse(today + ' 10:58:10'), card_no: 'NFC-7A22', name: '陳志明', type: '簽到', shift_id: 'SH151', counted_n: 4 }); // 11:10 時仍在班
     }
     return st;
   }
@@ -552,8 +551,12 @@ const Engine = (() => {
     if (!c || c.status !== '啟用') return { ok: false, msg: '無效卡片' };
     const sh = currentShift(S.sim.now);
     if (!sh) return { ok: false, msg: '非班別時段' };
+    // 只限本班已簽到、尚未簽退的清潔人員
+    const mine = S.taps.filter(t => t.shift_id === sh.shift_id && t.card_no === cardNo);
+    if (!mine.some(t => t.type === '簽到')) return { ok: false, msg: '本班未簽到，無法回報' };
+    if (mine.some(t => t.type === '簽退')) return { ok: false, msg: '已簽退，無法回報' };
     S.taps.push({ time: S.sim.now, card_no: cardNo, name: c.name, type: '異常回報', shift_id: sh.shift_id, incident_type: type });
-    addIncident({ source: '人工回報', type, desc: '清潔人員現場回報' });
+    addIncident({ source: '人工回報', type, desc: '清潔人員現場回報', reporter: c.name, reporter_card: cardNo });
     S.sync.pending++; save();
     return { ok: true, msg: '已回報' };
   }
