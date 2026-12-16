@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v12';
+  const STORE_KEY = 'ssams-demo-v13';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -93,8 +93,8 @@ const Engine = (() => {
     // 今日（12/15）班別
     const today = '2026-12-15';
     if (isDemo && !st.shifts.some(s => s.date === today)) {
-      st.shifts.push({ shift_id: 'SH151', date: today, start: '10:00', end: '12:00', is_last: false, cleaner: '陳志明' });
-      st.shifts.push({ shift_id: 'SH152', date: today, start: '22:00', end: '24:00', is_last: true, cleaner: '林淑芬' });
+      st.shifts.push({ shift_id: 'SH151', date: today, start: '10:00', end: '12:00', cleaner: '陳志明' });
+      st.shifts.push({ shift_id: 'SH152', date: today, start: '22:00', end: '24:00', cleaner: '林淑芬' });
       st.lockEvents.push({ time: parse(today + ' 08:00:00'), type: '自動解鎖', card_no: '', note: '開放時段' });
       st.taps.push({ time: parse(today + ' 10:21:10'), card_no: 'NFC-7A22', name: '陳志明', type: '簽到', shift_id: 'SH151', counted_n: 4 });
       st.taps.push({ time: parse(today + ' 10:33:40'), card_no: 'NFC-7A22', name: '陳志明', type: '簽退', shift_id: 'SH151', counted_n: 3 });
@@ -280,9 +280,8 @@ const Engine = (() => {
     S.taps.filter(x => dayKey(x.time) === key && (x.type === '簽到' || x.type === '簽退') && x.counted_n !== '' && x.counted_n != null && inOpenHours(x.time))
       .forEach(x => pts.push({ t: x.time, trig: '點數', n: Number(x.counted_n), who: x.name }));
     const clo = closures().find(c => c.s > openT && c.s < closeT);
-    const closeRep = S.taps.find(x => dayKey(x.time) === key && x.type === '關閉回報');
     const closeAt = clo ? clo.s : closeT;
-    pts.push({ t: closeAt, trig: '關門確認', n: 0, who: closeRep ? closeRep.name : '' });
+    pts.push({ t: closeAt, trig: '關門確認', n: 0, who: '' });
     pts.sort((a, b) => a.t - b.t);
     const rows = []; let N0 = 0, prev = openT;
     for (const p of pts) {
@@ -370,7 +369,6 @@ const Engine = (() => {
       const taps = S.taps.filter(t => t.shift_id === sh.shift_id || (!t.shift_id && t.time >= s && t.time < e));
       const inT = taps.find(t => t.type === '簽到');
       const outT = taps.find(t => t.type === '簽退' && (!inT || t.card_no === inT.card_no));
-      const closeT = taps.find(t => t.type === '關閉回報');
       let status, kind;
       const future = S.sim.now < e;
       const syncAt = S.sim.syncAt ?? S.sim.now; // 後台：最後同步之後的紀錄還沒帶回來
@@ -378,13 +376,13 @@ const Engine = (() => {
       else if (S.sim.now < s) { status = '尚未開始'; kind = 'mute'; }
       else if (syncAt < S.sim.now && syncAt < e) { status = '尚未同步'; kind = 'mute'; }
       else if (inT && !outT) { status = future ? '清潔中' : '未簽退'; kind = future ? 'info' : 'warn'; }
-      else if (!inT && (outT || closeT)) { status = '未簽到'; kind = 'warn'; }
+      else if (!inT && outT) { status = '未簽到'; kind = 'warn'; }
       else { status = S.sim.now < s ? '尚未開始' : (future ? '待到班' : '未到班'); kind = S.sim.now < s || future ? 'mute' : 'bad'; }
       const note = (S.notes || []).find(n => n.target === sh.shift_id);
-      rows.push({ shift: sh, name: (inT || outT || {}).name || sh.cleaner || '—', inT, outT, closeT, status, kind, start: s, end: e,
+      rows.push({ shift: sh, name: (inT || outT || {}).name || sh.cleaner || '—', inT, outT, status, kind, start: s, end: e,
         minutes: inT && outT ? Math.round((outT.time - inT.time) / M) : null, note });
     }
-    return rows.sort((a, b) => b.start - a.start);
+    return rows.sort((a, b) => b.shift.date.localeCompare(a.shift.date) || a.start - b.start); // 日期新到舊，同一天早班在上
   }
 
   // ---------- 現場操作（模擬器） ----------
@@ -436,10 +434,7 @@ const Engine = (() => {
     const key = dayKey(ms);
     return S.shifts.filter(s => s.date === key).find(s => ms >= dayStart(key) + hm(s.start) && ms < dayStart(key) + hm(s.end)) || null;
   }
-  // 最後一班關閉回報後、隔天開放前
-  function afterCloseReport(ms) {
-    return S.taps.some(t => t.type === '關閉回報' && t.time <= ms && ms < dayStart(dayKey(t.time)) + DAY + hm(CFG().settings.open));
-  }
+
   // 感應：回傳下一步需要的動作
   function tap(cardNo) {
     if (!S.sim.power) return { ok: false, msg: '' }; // 斷電時讀卡機無法運作
@@ -450,14 +445,11 @@ const Engine = (() => {
       save(); return { ok: false, msg: '無效卡片' };
     }
     const st = liveStatus();
-    const after = afterCloseReport(now);
-    if (after) S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '關閉後感應', shift_id: '' });
     if (st.state === 'closed' && st.lock.locked) {
       S.lockEvents.push({ time: now, type: '刷卡開門', card_no: cardNo, note: '' });
       S.sim.cardOpenUntil = now + 2 * M;
       S.sync.pending++; save(); return { ok: true, action: 'door', msg: '門已開啟' };
     }
-    if (after) { S.sync.pending++; save(); return { ok: true, msg: '已完成關閉回報' }; }
     const sh = currentShift(now);
     if (!sh) {
       S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '班別外感應', shift_id: '' });
@@ -477,19 +469,7 @@ const Engine = (() => {
     S.sync.pending++;
     clearCache(); save();
   }
-  // 關閉回報：須感應卡片，只限最後一班時段
-  function closingReport(cardNo) {
-    if (!S.sim.power) return { ok: false, msg: '' };
-    const c = cardByNo(cardNo); const now = S.sim.now;
-    if (!c || c.status !== '啟用') return { ok: false, msg: '無效卡片' };
-    const sh = currentShift(now);
-    if (!sh || !sh.is_last) return { ok: false, msg: '非最後一班時段，無法關閉回報' };
-    if (S.taps.some(t => t.shift_id === sh.shift_id && t.type === '關閉回報')) return { ok: false, msg: '本班已完成關閉回報' };
-    const est = Math.max(0, occupancyNow() - 1); // 記錄當時估計在場人數（不含回報者）
-    S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '關閉回報', shift_id: sh.shift_id, counted_n: '', est_n: est, result: '正常關閉' });
-    S.sync.pending++; clearCache(); save();
-    return { ok: true, msg: '關閉回報完成' };
-  }
+
   function flow(dir, n = 1) {
     // 模擬現有感測器：進入大多測得到（並肩時較易漏算），離開會漏算。
     // 用累積方式決定是否測到，讓 Demo 結果穩定、可預期。
@@ -570,7 +550,9 @@ const Engine = (() => {
     if (!S.sim.power) return { ok: false, msg: '' };
     const c = cardByNo(cardNo);
     if (!c || c.status !== '啟用') return { ok: false, msg: '無效卡片' };
-    S.taps.push({ time: S.sim.now, card_no: cardNo, name: c.name, type: '異常回報', shift_id: '', incident_type: type });
+    const sh = currentShift(S.sim.now);
+    if (!sh) return { ok: false, msg: '非班別時段' };
+    S.taps.push({ time: S.sim.now, card_no: cardNo, name: c.name, type: '異常回報', shift_id: sh.shift_id, incident_type: type });
     addIncident({ source: '人工回報', type, desc: '清潔人員現場回報' });
     S.sync.pending++; save();
     return { ok: true, msg: '已回報' };
@@ -606,6 +588,6 @@ const Engine = (() => {
     INCIDENT_TYPES: ['門扇', '菸桶', '排風設備', '照明', '燈號顯示', '設施損壞'],
     get S() { return S; }, load, save, reset, parse, fmt, fmtTime, dayKey, dayStart, hm, H, M, DAY,
     liveStatus, siteStatus, occupancyNow, rates, correctionsFor, hourly, fullStats, attendance, eventsBetween, dayKeys,
-    withView, configPending, configState, phoneSync, appClose, appClosed, setNow, tap, confirmTap, closingReport, flow, setPower, setBattery, setSensor, reportIncident, gaps, afterCloseReport, addIncident, sync, clearCache, closures, inOpenHours,
+    withView, configPending, configState, phoneSync, appClose, appClosed, setNow, tap, confirmTap, flow, setPower, setBattery, setSensor, reportIncident, gaps, addIncident, sync, clearCache, closures, inOpenHours,
   };
 })();

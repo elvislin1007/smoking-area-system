@@ -78,13 +78,13 @@ for d in range(DAYS):
         if random.random() < 0.18:   # 結伴同行
             add_visit(t + timedelta(seconds=random.randint(1, 4)), min(max(2.0, random.gauss(6, 2)), latest - 0.2))
 
-    # 清潔班別：10:00-12:00、22:00-24:00（最後一班）
+    # 清潔班別：10:00-12:00、22:00-24:00
     for sno, (sh, eh) in enumerate([(10, 12), (22, 24)], start=1):
         if d == TYPHOON_DAY and sno == 2:
             continue
         sid = f'SH{d+1:02d}{sno}'
         shifts.append({'shift_id': sid, 'date': day.strftime('%Y-%m-%d'), 'start': f'{sh:02d}:00',
-                       'end': '24:00' if eh == 24 else f'{eh:02d}:00', 'is_last': sno == 2})
+                       'end': '24:00' if eh == 24 else f'{eh:02d}:00'})
         c = active[(d + sno) % len(active)]
         arrive = day.replace(hour=sh) + timedelta(minutes=random.randint(5, 40))
         if sno == 2:
@@ -100,23 +100,17 @@ for d in range(DAYS):
         taps.append({'time': arrive, 'card_no': c['card_no'], 'name': c['name'], 'type': '簽到', 'shift_id': sid})
         if not missing_out:
             taps.append({'time': leave, 'card_no': c['card_no'], 'name': c['name'], 'type': '簽退', 'shift_id': sid})
-        if sno == 2:
-            taps.append({'time': leave + timedelta(seconds=40), 'card_no': c['card_no'], 'name': c['name'],
-                         'type': '關閉回報', 'shift_id': sid})
 
 # 真實在場人數函式
 def occupancy_at(ts):
     return sum(1 for a, b, _ in truth_people if a <= ts < b)
 
-# 清潔人員點數：簽到含自己，簽退不含自己（自己已離開）；關閉回報結果
+# 清潔人員點數：簽到含自己，簽退不含自己（自己已離開）
 for tp in taps:
     if tp['type'] in ('簽到', '簽退'):
         ts = tp['time'] + timedelta(seconds=5)
         n = occupancy_at(ts)
         tp['counted_n'] = n
-    elif tp['type'] == '關閉回報':
-        tp['counted_n'] = ''
-        tp['result'] = '正常關閉'
 
 # 測到的事件
 for a, b, label in truth_people:
@@ -148,11 +142,10 @@ for d in range(DAYS):
 lock_events.append({'time': START + timedelta(days=6, hours=2, minutes=13), 'type': '斷電解鎖', 'card_no': '', 'note': ''})
 lock_events.append({'time': START + timedelta(days=6, hours=3, minutes=41), 'type': '復電', 'card_no': '', 'note': '斷電 88 分鐘'})
 lock_events.append({'time': START + timedelta(days=6, hours=3, minutes=41), 'type': '自動上鎖', 'card_no': '', 'note': '復電'})
-# 12/12 06:50 清潔人員在關閉時段刷卡開門（屬關閉後感應），2 分鐘後自動上鎖
+# 12/12 06:50 清潔人員在關閉時段刷卡開門，2 分鐘後自動上鎖
 OPEN_T = START + timedelta(days=11, hours=6, minutes=50)
 lock_events.append({'time': OPEN_T, 'type': '刷卡開門', 'card_no': 'NFC-7A22', 'note': ''})
 lock_events.append({'time': OPEN_T + timedelta(minutes=2), 'type': '自動上鎖', 'card_no': '', 'note': '刷卡開門結束'})
-taps.append({'time': OPEN_T, 'card_no': 'NFC-7A22', 'name': '陳志明', 'type': '關閉後感應', 'shift_id': ''})
 lock_events.sort(key=lambda e: e['time'])
 
 def shift_cleaner(t):
@@ -181,11 +174,18 @@ inc_rows = [
 ]
 incidents = []
 for n, (t, src, typ, desc, st, who, lg) in enumerate(inc_rows, 1):
+    sid = ''
+    if src == '人工回報':  # 清潔人員在班別時段內、簽到後回報
+        key = t.strftime('%Y-%m-%d')
+        sh = [x for x in shifts if x['date'] == key][1 if t.hour >= 17 else 0]
+        sid = sh['shift_id']
+        sin = next(x for x in taps if x['shift_id'] == sid and x['type'] == '簽到')
+        t = sin['time'] + timedelta(minutes=4)
     incidents.append({'incident_id': f'INC-{n:03d}', 'time': t, 'source': src, 'type': typ, 'desc': desc, 'status': st,
                       'assignee': who, 'log': [log(t + dt, w, x) for dt, w, x in lg]})
     if src == '人工回報':
         c = shift_cleaner(t)
-        taps.append({'time': t, 'card_no': c['card_no'], 'name': c['name'], 'type': '異常回報', 'shift_id': '', 'incident_type': typ})
+        taps.append({'time': t, 'card_no': c['card_no'], 'name': c['name'], 'type': '異常回報', 'shift_id': sid, 'incident_type': typ})
 taps.sort(key=lambda e: e['time'])
 device = {'battery': '正常', 'sensor': '正常'}
 device_events = [{'time': START + timedelta(days=12, hours=18, minutes=5), 'type': '電量不足', 'note': '讀卡機'},
@@ -257,10 +257,10 @@ def sheet(name, header, rows):
     s.freeze_panes = 'A2'
 
 sheet('清潔人員', ['人員編號', '姓名', '感應卡號', '狀態'], [[c['cleaner_id'], c['name'], c['card_no'], c['status']] for c in cleaners])
-sheet('班別', ['班別編號', '日期', '開始', '結束', '最後一班', '排班人員'],
-      [[s['shift_id'], s['date'], s['start'], s['end'], '是' if s['is_last'] else '否', s.get('cleaner', '')] for s in shifts])
-sheet('感應紀錄', ['時間', '感應卡號', '姓名', '類型', '班別編號', '點數人數', '關閉結果', '異常類型'],
-      [[fmt(t['time']), t['card_no'], t['name'], t['type'], t['shift_id'], t.get('counted_n', ''), t.get('result', ''), t.get('incident_type', '')] for t in taps])
+sheet('班別', ['班別編號', '日期', '開始', '結束', '排班人員'],
+      [[s['shift_id'], s['date'], s['start'], s['end'], s.get('cleaner', '')] for s in shifts])
+sheet('感應紀錄', ['時間', '感應卡號', '姓名', '類型', '班別編號', '點數人數', '異常類型'],
+      [[fmt(t['time']), t['card_no'], t['name'], t['type'], t['shift_id'], t.get('counted_n', ''), t.get('incident_type', '')] for t in taps])
 sheet('人流事件', ['時間', '方向'], [[fmt(e['time']), e['direction']] for e in events])
 sheet('門鎖紀錄', ['時間', '事件', '感應卡號', '備註'], [[fmt(e['time']), e['type'], e['card_no'], e.get('note', '')] for e in lock_events])
 sheet('異常紀錄', ['編號', '發生時間', '來源', '類型', '說明', '狀態', '處理人員'],

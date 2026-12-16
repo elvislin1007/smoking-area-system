@@ -168,8 +168,8 @@
     if (S.shifts.some(s => s.date === key)) return;
     const act = S.cleaners.filter(c => c.status === '啟用');
     const i = S.shifts.length;
-    S.shifts.push({ shift_id: 'SH' + key.replace(/-/g, '').slice(4) + '1', date: key, start: '10:00', end: '12:00', is_last: false, cleaner: act[i % act.length].name });
-    S.shifts.push({ shift_id: 'SH' + key.replace(/-/g, '').slice(4) + '2', date: key, start: '22:00', end: '24:00', is_last: true, cleaner: act[(i + 1) % act.length].name });
+    S.shifts.push({ shift_id: 'SH' + key.replace(/-/g, '').slice(4) + '1', date: key, start: '10:00', end: '12:00', cleaner: act[i % act.length].name });
+    S.shifts.push({ shift_id: 'SH' + key.replace(/-/g, '').slice(4) + '2', date: key, start: '22:00', end: '24:00', cleaner: act[(i + 1) % act.length].name });
     E.save();
   }
 
@@ -264,12 +264,11 @@
           <button class="btn" id="attExport">匯出 Excel</button>
         </div>
         <div class="table-wrap scroll-y"><table>
-          <thead><tr><th>日期</th><th>班別</th><th>清潔人員</th><th>簽到</th><th>簽退</th><th class="num">停留</th><th>關閉回報</th><th>狀態</th><th>補註</th></tr></thead>
+          <thead><tr><th>日期</th><th>班別</th><th>清潔人員</th><th>簽到</th><th>簽退</th><th class="num">停留</th><th>狀態</th><th>補註</th></tr></thead>
           <tbody>${rows.map(r => `<tr>
-            <td>${r.shift.date}</td><td>${r.shift.start}–${r.shift.end}${r.shift.is_last ? ' ' + tag('最後一班', 'info') : ''}</td><td>${esc(r.name)}</td>
+            <td>${r.shift.date}</td><td>${r.shift.start}–${r.shift.end}</td><td>${esc(r.name)}</td>
             <td>${r.inT ? E.fmtTime(r.inT.time) : '—'}</td><td>${r.outT ? E.fmtTime(r.outT.time) : '—'}</td>
             <td class="num">${r.minutes != null ? r.minutes + ' 分' : '—'}</td>
-            <td>${r.closeT ? esc(r.closeT.result) : (r.shift.is_last ? '—' : '')}</td>
             <td>${tag(r.status, r.kind)}</td>
             <td>${r.note ? esc(r.note.reason) : `<button class="btn sm" data-note="${r.shift.shift_id}">補註</button>`}</td></tr>`).join('') || `<tr><td colspan="9" class="empty">沒有符合的紀錄</td></tr>`}</tbody>
         </table></div>
@@ -277,8 +276,8 @@
     el.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { ui.attFilter = b.dataset.f; renderPage(); }));
     $('#attName').addEventListener('change', e => { ui.attName = e.target.value.trim(); renderPage(); });
     el.querySelectorAll('[data-note]').forEach(b => b.addEventListener('click', () => noteDrawer(b.dataset.note)));
-    $('#attExport').addEventListener('click', () => E.withView(() => logAccess('匯出清潔出勤') || exportSheet('清潔出勤', [['日期', '班別', '清潔人員', '簽到', '簽退', '停留分鐘', '關閉回報', '狀態', '補註']].concat(
-      E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.minutes ?? '', r.closeT ? r.closeT.result : '', r.status, r.note ? r.note.reason : ''])))));
+    $('#attExport').addEventListener('click', () => E.withView(() => logAccess('匯出清潔出勤') || exportSheet('清潔出勤', [['日期', '班別', '清潔人員', '簽到', '簽退', '停留分鐘', '狀態', '補註']].concat(
+      E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.minutes ?? '', r.status, r.note ? r.note.reason : ''])))));
   }
   function noteDrawer(shiftId) {
     const sh = E.S.shifts.find(s => s.shift_id === shiftId);
@@ -448,7 +447,7 @@
               <div class="sub-actions"><button data-k="back">倒退</button><button data-k="ok" style="border-color:#6fd1a8;color:#fff">確認送出</button><button data-k="cancel">取消</button></div>`
             : ui.reportStep === 'type'
                 ? `<div class="sub-actions">${E.INCIDENT_TYPES.map(t => `<button data-it="${t}">${t}</button>`).join('')}<button data-it="">取消</button></div>`
-                : `<div class="sub-actions"><button id="kClose" ${ui.closeMode ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.closeMode ? '取消關閉回報' : '最後一班：關閉回報'}</button><button id="kInc" ${ui.reportStep ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.reportStep ? '取消回報異常' : '回報異常'}</button></div>`}
+                : `<div class="sub-actions"><button id="kInc" ${ui.reportStep ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.reportStep ? '取消回報異常' : '回報異常'}</button></div>`}
             </div>
           </div>
           <div class="reader">
@@ -466,7 +465,7 @@
           </div>
           ${admin ? `<div class="card"><h3>今日班別</h3>
             <div class="table-wrap"><table><thead><tr><th>班別</th><th>排班</th><th>狀態</th></tr></thead><tbody>
-            ${E.attendance().filter(a => a.shift.date === day).map(a => `<tr><td>${a.shift.start}–${a.shift.end}${a.shift.is_last ? ' ' + tag('最後一班', 'info') : ''}</td><td>${esc(a.shift.cleaner || a.name)}</td><td>${tag(a.status, a.kind)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">今日沒有班別</td></tr>'}
+            ${E.attendance().filter(a => a.shift.date === day).sort((x, y) => x.start - y.start).map(a => `<tr><td>${a.shift.start}–${a.shift.end}</td><td>${esc(a.shift.cleaner || a.name)}</td><td>${tag(a.status, a.kind)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">今日沒有班別</td></tr>'}
             </tbody></table></div>
           </div>` : ''}
           <div class="card"><h3>模擬設備狀況</h3>
@@ -484,7 +483,6 @@
       </div>`;
     const setMsg = m => { ui.kioskMsg = m; const k = $('#kmsg'); if (k) k.textContent = m; };
     el.querySelectorAll('[data-card]').forEach(b => b.addEventListener('click', () => {
-      if (ui.closeMode) { ui.closeMode = false; const r = E.closingReport(b.dataset.card); setMsg(r.msg); if (!r.ok) toast(r.msg, 'warn'); renderShell(); return; }
       if (ui.reportStep === 'type') { toast('請先選擇異常類型', 'warn'); return; }
       if (ui.reportStep) { const r = E.reportIncident(b.dataset.card, ui.reportStep); ui.reportStep = null; setMsg(r.msg); if (!r.ok) toast(r.msg, 'warn'); renderShell(); return; }
       const r = E.tap(b.dataset.card);
@@ -507,17 +505,13 @@
       if ((p.num || '').length < 2) p.num = (p.num || '') + k;
       renderPage();
     }));
-    const kc = $('#kClose');
-    if (kc) kc.addEventListener('click', () => {
-      ui.closeMode = !ui.closeMode; ui.reportStep = null; ui.kioskMsg = '請感應卡片'; renderPage();
-    });
     const ki = $('#kInc');
-    if (ki) ki.addEventListener('click', () => { ui.closeMode = false; ui.reportStep = ui.reportStep ? null : 'type'; ui.kioskMsg = ui.reportStep ? '請選擇異常類型' : '請感應卡片'; renderPage(); });
+    if (ki) ki.addEventListener('click', () => { ui.reportStep = ui.reportStep ? null : 'type'; ui.kioskMsg = ui.reportStep ? '請選擇異常類型' : '請感應卡片'; renderPage(); });
     el.querySelectorAll('[data-it]').forEach(b => b.addEventListener('click', () => {
       ui.reportStep = b.dataset.it || null; ui.kioskMsg = '請感應卡片'; renderPage();
     }));
     el.querySelectorAll('[data-flow]').forEach(b => b.addEventListener('click', () => { const [d, n] = b.dataset.flow.split(',').map(Number); E.flow(d, n); renderShell(); }));
-    $('#pwr').addEventListener('click', () => { E.setPower(!S.sim.power); ui.pending = null; ui.closeMode = false; ui.reportStep = null; ui.kioskMsg = '請感應卡片'; renderShell(); });
+    $('#pwr').addEventListener('click', () => { E.setPower(!S.sim.power); ui.pending = null; ui.reportStep = null; ui.kioskMsg = '請感應卡片'; renderShell(); });
     $('#bat').addEventListener('click', () => { E.setBattery(S.sim.battery !== '低'); renderShell(); });
     $('#sen').addEventListener('click', () => { E.setSensor(S.sim.sensor === '斷線'); renderShell(); });
     $('#appClo').addEventListener('click', () => { const r = E.appClose(!E.appClosed(S.sim.now), user.name); if (r.msg) toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
@@ -553,7 +547,6 @@
       const sheets = { '每日人流': daily, '異常處理': inc, '門鎖紀錄': lk };
       if (user.role === '管理人員') {
         sheets['清潔出勤'] = att;
-        sheets['關閉後感應'] = [['時間', '清潔人員', '卡號']].concat(S.taps.filter(t => t.type === '關閉後感應').map(t => [E.fmt(t.time), t.name, t.card_no]));
         logAccess('匯出整合報表（含清潔出勤）');
       }
       exportBook('整合報表', sheets);
