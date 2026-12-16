@@ -119,6 +119,7 @@
           <div class="topbar">
             <div><div class="crumb">管理後台</div><h2 id="pageTitle"></h2></div>
             <div class="spacer"></div>
+            <button class="btn danger sm" id="resetAll">全部重置</button>
             <span class="sync-pill">最後同步 ${E.fmt(E.S.sync.last)}</span>
             <div class="clock">
               <span class="dot" style="background:${st.state === 'open' ? 'var(--ok)' : st.state === 'full' ? 'var(--warn)' : 'var(--text-3)'}"></span>
@@ -132,6 +133,11 @@
     document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => { page = b.dataset.nav; if (page === 'attendance') logAccess('查看清潔出勤'); renderShell(); }));
     $('#logout').addEventListener('click', () => { user = null; renderLogin(); });
     $('#clockSet').addEventListener('click', openClock);
+    $('#resetAll').addEventListener('click', () => {
+      if (!confirm('確定全部重置？所有操作與時間都會回到 Demo 開場狀態。')) return;
+      E.reset(); ui = { reportDay: null, attFilter: '全部', attName: '', incFilter: '全部', pending: null, kioskMsg: '請感應卡片' };
+      page = 'overview'; renderShell(); toast('已全部重置');
+    });
     renderPage();
   }
   function goTo(t) {
@@ -540,7 +546,6 @@
         </div>
         <div class="card"><h3>匯出報表</h3>
           <div class="toolbar"><button class="btn" id="exAll">匯出整合報表</button>${admin ? '<button class="btn" id="exAccess">匯出查閱紀錄</button>' : ''}</div>
-          ${admin ? `<h3 style="margin-top:18px">重設</h3><button class="btn danger" id="reset">重設資料</button>` : ''}
         </div>
       </div>
 `;
@@ -559,7 +564,6 @@
     $('#upBtn').addEventListener('click', () => { const r = E.uploadRecords(); toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
     $('#downBtn').addEventListener('click', () => { const r = E.downloadConfig(); toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
     if (admin) $('#exAccess').addEventListener('click', () => exportSheet('查閱紀錄', [['時間', '帳號', '查閱內容']].concat(S.accessLog.map(a => [E.fmt(a.time), a.user, a.target]))));
-    if (admin) $('#reset').addEventListener('click', () => { if (confirm('確定要重設資料嗎？')) { E.reset(); ui.pending = null; toast('已重設資料'); renderShell(); } });
   }
 
   // ---------- 系統設定 ----------
