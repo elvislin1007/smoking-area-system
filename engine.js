@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v23';
+  const STORE_KEY = 'ssams-demo-v24';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -140,7 +140,7 @@ const Engine = (() => {
       const gap = rate > 0 ? -Math.log(1 - rnd()) / (rate / 60) * M : 10 * M;
       t += gap;
       if (t > until) break;
-      if (rate > 0 && siteStatus(t).state !== 'closed') {
+      if (rate > 0 && siteStatus(t).state !== 'closed' && t <= cap - 15 * M) { // 開場前 15 分鐘起不再有人進入，開場時區內 0 人
         const stay = Math.max(2, 6 + (rnd() - 0.5) * 6) * M;
         if (rnd() < 0.95 && sensorOk()) S.events.push([Math.round(t), 1]);
         S.sim.pendingExits.push(Math.round(t + stay));
