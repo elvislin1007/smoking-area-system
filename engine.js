@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v13';
+  const STORE_KEY = 'ssams-demo-v14';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -88,7 +88,7 @@ const Engine = (() => {
       sync: { last: parse(D.sync.last_sync), pending: 0, device: D.sync.device },
       accessLog: [],
       notes: [],
-      sim: { now: parse('2026-12-15 12:10:00'), power: true, battery: (D.device && D.device.battery) || '正常', sensor: (D.device && D.device.sensor) || '正常', cardOpenUntil: 0, seed: 7, simulatedUntil: parse('2026-12-15 08:00:00') },
+      sim: { now: parse('2026-12-15 11:10:00'), power: true, battery: (D.device && D.device.battery) || '正常', sensor: (D.device && D.device.sensor) || '正常', cardOpenUntil: 0, seed: 7, simulatedUntil: parse('2026-12-15 08:00:00') },
     };
     // 今日（12/15）班別
     const today = '2026-12-15';
@@ -588,6 +588,6 @@ const Engine = (() => {
     INCIDENT_TYPES: ['門扇', '菸桶', '排風設備', '照明', '燈號顯示', '設施損壞'],
     get S() { return S; }, load, save, reset, parse, fmt, fmtTime, dayKey, dayStart, hm, H, M, DAY,
     liveStatus, siteStatus, occupancyNow, rates, correctionsFor, hourly, fullStats, attendance, eventsBetween, dayKeys,
-    withView, configPending, configState, phoneSync, appClose, appClosed, setNow, tap, confirmTap, flow, setPower, setBattery, setSensor, reportIncident, gaps, addIncident, sync, clearCache, closures, inOpenHours,
+    currentShift, withView, configPending, configState, phoneSync, appClose, appClosed, setNow, tap, confirmTap, flow, setPower, setBattery, setSensor, reportIncident, gaps, addIncident, sync, clearCache, closures, inOpenHours,
   };
 })();

@@ -506,7 +506,9 @@
       renderPage();
     }));
     const ki = $('#kInc');
-    if (ki) ki.addEventListener('click', () => { ui.reportStep = ui.reportStep ? null : 'type'; ui.kioskMsg = ui.reportStep ? '請選擇異常類型' : '請感應卡片'; renderPage(); });
+    if (ki) ki.addEventListener('click', () => {
+      if (!ui.reportStep && !E.currentShift(S.sim.now)) { ui.kioskMsg = '非班別時段，無法回報異常'; renderPage(); toast('非班別時段，無法回報異常', 'warn'); return; }
+      ui.reportStep = ui.reportStep ? null : 'type'; ui.kioskMsg = ui.reportStep ? '請選擇異常類型' : '請感應卡片'; renderPage(); });
     el.querySelectorAll('[data-it]').forEach(b => b.addEventListener('click', () => {
       ui.reportStep = b.dataset.it || null; ui.kioskMsg = '請感應卡片'; renderPage();
     }));
