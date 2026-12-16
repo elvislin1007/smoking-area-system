@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v20';
+  const STORE_KEY = 'ssams-demo-v21';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -455,13 +455,18 @@ const Engine = (() => {
     const sh = currentShift(now);
     if (!sh) {
       S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '班別外感應', shift_id: '' });
-      S.sync.pending++; save(); return { ok: true, msg: '非班別時段' };
+      S.sync.pending++; save(); return { ok: false, msg: '非班別時段' };
+    }
+    // 只有該班排班的清潔人員能簽到退
+    if (sh.cleaner && sh.cleaner !== c.name) {
+      S.taps.push({ time: now, card_no: cardNo, name: c.name, type: '非本班感應', shift_id: sh.shift_id });
+      S.sync.pending++; save(); return { ok: false, msg: '非本班排班人員' };
     }
     const has = S.taps.filter(t => t.shift_id === sh.shift_id && t.card_no === cardNo);
     const type = !has.some(t => t.type === '簽到') ? '簽到' : (!has.some(t => t.type === '簽退') ? '簽退' : '重複感應');
     if (type === '重複感應') {
       S.taps.push({ time: now, card_no: cardNo, name: c.name, type, shift_id: sh.shift_id });
-      S.sync.pending++; save(); return { ok: true, msg: '本班已完成簽到與簽退' };
+      S.sync.pending++; save(); return { ok: false, msg: '本班已完成簽到與簽退' };
     }
     return { ok: true, action: 'count', type, shift: sh, cleaner: c };
   }
