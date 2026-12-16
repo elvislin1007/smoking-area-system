@@ -71,7 +71,8 @@
     return `<select id="${id}">${opts.join('')}</select>`;
   }
   function stateText(s) { return { open: '開放中', full: '已滿，請稍候', closed: '已關閉，請勿進入' }[s]; }
-  function openIncidents() { return E.S.incidents.filter(i => i.status !== '已完成').length; }
+  // 後台只算得到已同步的異常
+  function openIncidents() { return E.withView(() => E.S.incidents.filter(i => i.status !== '已完成').length); }
 
   // ---------- 登入 ----------
   function renderLogin() {
@@ -106,7 +107,7 @@
     const nav = NAV.filter(n => !(n.adminOnly && user.role !== '管理人員')).map(n => n.group
       ? `<div class="nav-group">${n.group}</div>`
       : `<button data-nav="${n.id}" class="${page === n.id ? 'active' : ''}">${icon(n.icon)}<span>${n.label}</span>${n.badge && openIncidents() ? `<span class="badge">${openIncidents()}</span>` : ''}</button>`).join('');
-    const st = E.liveStatus();
+    const st = E.withView(() => E.liveStatus()); // 上方燈號：後台角度
     document.body.innerHTML = `
       <div class="app">
         <aside class="sidebar">
