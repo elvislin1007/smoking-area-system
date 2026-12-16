@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v4';
+  const STORE_KEY = 'ssams-demo-v5';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -39,13 +39,14 @@ const Engine = (() => {
       taps: D.taps.map(t => ({ ...t, time: parse(t.time) })),
       events: D.flow_events.map(([t, d]) => [parse(t), d]),
       lockEvents: D.lock_events.map(e => ({ ...e, time: parse(e.time) })),
-      incidents: D.incidents.map(i => ({ ...i, time: parse(i.time), log: [] })),
+      incidents: D.incidents.map(i => ({ ...i, time: parse(i.time), log: (i.log || []).map(l => ({ ...l, time: parse(l.time) })) })),
+      deviceEvents: (D.device_events || []).map(e => ({ ...e, time: parse(e.time) })),
       schedules: D.schedules.map(s => ({ ...s })),
       truth: D.truth_hourly || {},
       sync: { last: parse(D.sync.last_sync), pending: 0, device: D.sync.device },
       accessLog: [],
       notes: [],
-      sim: { now: parse('2026-12-15 12:10:00'), power: true, cardOpenUntil: 0, seed: 7, simulatedUntil: parse('2026-12-15 08:00:00') },
+      sim: { now: parse('2026-12-15 12:10:00'), power: true, battery: (D.device && D.device.battery) || '正常', sensor: (D.device && D.device.sensor) || '正常', cardOpenUntil: 0, seed: 7, simulatedUntil: parse('2026-12-15 08:00:00') },
     };
     // 今日（12/15）班別
     const today = '2026-12-15';
@@ -81,6 +82,7 @@ const Engine = (() => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
   const RATE = { 8: 18, 9: 22, 10: 26, 11: 32, 12: 52, 13: 46, 14: 28, 15: 26, 16: 30, 17: 40, 18: 55, 19: 44, 20: 34, 21: 28, 22: 22, 23: 14 };
+  function sensorOk() { return S.sim.power && S.sim.sensor !== '故障'; }
   function simulateBackground(until) {
     let t = S.sim.simulatedUntil;
     if (until <= t) return;
@@ -94,14 +96,14 @@ const Engine = (() => {
       if (t > until) break;
       if (rate > 0 && siteStatus(t).state !== 'closed') {
         const stay = Math.max(2, 6 + (rnd() - 0.5) * 6) * M;
-        if (rnd() < 0.95) S.events.push([Math.round(t), 1]);
+        if (rnd() < 0.95 && sensorOk()) S.events.push([Math.round(t), 1]);
         S.sim.pendingExits.push(Math.round(t + stay));
       }
     }
     // 離開事件（出口有漏算）
     const keep = [];
     for (const x of S.sim.pendingExits) {
-      if (x <= until) { if (rnd() < EXIT_P) S.events.push([x, 0]); }
+      if (x <= until) { if (rnd() < EXIT_P && sensorOk()) S.events.push([x, 0]); }
       else keep.push(x);
     }
     S.sim.pendingExits = keep;
@@ -406,6 +408,7 @@ const Engine = (() => {
   function flow(dir, n = 1) {
     // 模擬現有感測器：進入大多測得到（並肩時較易漏算），離開會漏算。
     // 用累積方式決定是否測到，讓 Demo 結果穩定、可預期。
+    if (!sensorOk()) return { actual: n, detected: 0 };
     const acc = S.sim.acc || (S.sim.acc = { in: 0, out: 0 });
     const key = dir ? 'in' : 'out';
     const p = dir ? (n > 1 ? 0.85 : 1) : EXIT_P;
@@ -434,15 +437,50 @@ const Engine = (() => {
     }
     S.sim.power = on; save();
   }
-  // 斷電期間：現場設備無法記錄的缺漏區間
+  // 缺漏區間：斷電或感測器故障期間，現場設備沒有紀錄
   function gaps() {
-    const out = []; let off = null;
-    for (const e of S.lockEvents.slice().sort((a, b) => a.time - b.time)) {
-      if (e.type === '斷電解鎖') off = e.time;
-      else if (e.type === '復電' && off != null) { out.push({ s: off, e: e.time }); off = null; }
+    const out = [];
+    const scan = (list, a, b, label) => {
+      let off = null;
+      for (const e of list.slice().sort((x, y) => x.time - y.time)) {
+        if (e.type === a) off = e.time;
+        else if (e.type === b && off != null) { out.push({ s: off, e: e.time, label }); off = null; }
+      }
+      if (off != null) out.push({ s: off, e: null, label });
+    };
+    scan(S.lockEvents, '斷電解鎖', '復電', '斷電');
+    scan(S.deviceEvents || [], '感測器故障', '感測器恢復', '感測器故障');
+    return out.sort((x, y) => x.s - y.s);
+  }
+  // 設備自身異常（自動記錄）
+  function setBattery(low) {
+    S.deviceEvents = S.deviceEvents || [];
+    const now = S.sim.now;
+    if (low && S.sim.battery !== '低') {
+      S.deviceEvents.push({ time: now, type: '電量不足', note: '讀卡機' });
+      addIncident({ source: '設備', type: '電量不足', desc: '讀卡機電量低於 20%' });
     }
-    if (off != null) out.push({ s: off, e: null });
-    return out;
+    if (!low && S.sim.battery === '低') S.deviceEvents.push({ time: now, type: '更換電池', note: '讀卡機' });
+    S.sim.battery = low ? '低' : '正常'; save();
+  }
+  function setSensor(ok) {
+    S.deviceEvents = S.deviceEvents || [];
+    const now = S.sim.now;
+    if (!ok && S.sim.sensor !== '故障') {
+      S.deviceEvents.push({ time: now, type: '感測器故障', note: '人流感測器' });
+      addIncident({ source: '設備', type: '設備故障', desc: '人流感測器無訊號' });
+    }
+    if (ok && S.sim.sensor === '故障') S.deviceEvents.push({ time: now, type: '感測器恢復', note: '人流感測器' });
+    S.sim.sensor = ok ? '正常' : '故障'; clearCache(); save();
+  }
+  // 清潔人員現場回報：選擇異常類型並感應卡片
+  function reportIncident(cardNo, type) {
+    const c = cardByNo(cardNo);
+    if (!c || c.status !== '啟用') return { ok: false, msg: '無效卡片' };
+    S.taps.push({ time: S.sim.now, card_no: cardNo, name: c.name, type: '異常回報', shift_id: '', incident_type: type });
+    addIncident({ source: '人工回報', type, desc: '清潔人員現場回報' });
+    S.sync.pending++; save();
+    return { ok: true, msg: '已回報' };
   }
   function addIncident(x) {
     const id = 'INC-' + String(S.incidents.length + 1).padStart(3, '0');
@@ -465,7 +503,7 @@ const Engine = (() => {
       settings: S.settings,
       cleaners: sh('清潔人員').map(r => ({ cleaner_id: r['人員編號'], name: r['姓名'], card_no: r['感應卡號'], status: r['狀態'] || '啟用' })),
       shifts: sh('班別').map(r => ({ shift_id: r['班別編號'], date: r['日期'], start: r['開始'], end: r['結束'], is_last: r['最後一班'] === '是', cleaner: r['排班人員'] })),
-      taps: sh('感應紀錄').map(r => ({ time: r['時間'], card_no: r['感應卡號'], name: r['姓名'], type: r['類型'], shift_id: r['班別編號'], counted_n: r['點數人數'] === '' ? '' : Number(r['點數人數']), result: r['關閉結果'] })),
+      taps: sh('感應紀錄').map(r => ({ time: r['時間'], card_no: r['感應卡號'], name: r['姓名'], type: r['類型'], shift_id: r['班別編號'], counted_n: r['點數人數'] === '' ? '' : Number(r['點數人數']), result: r['關閉結果'], incident_type: r['異常類型'] || undefined })),
       flow_events: sh('人流事件').map(r => [r['時間'], r['方向'] === '進入' ? 1 : 0]),
       lock_events: (sh('門鎖紀錄') || []).map(r => ({ time: r['時間'], type: r['事件'], card_no: r['感應卡號'], note: r['備註'] })),
       incidents: (sh('異常紀錄') || []).map(r => ({ incident_id: r['編號'], time: r['發生時間'], source: r['來源'], type: r['類型'], desc: r['說明'], status: r['狀態'], assignee: r['處理人員'], resolution: r['處理結果'] })),
@@ -484,6 +522,6 @@ const Engine = (() => {
   return {
     get S() { return S; }, load, save, reset, parse, fmt, fmtTime, dayKey, dayStart, hm, H, M, DAY,
     liveStatus, siteStatus, occupancyNow, rates, correctionsFor, hourly, fullStats, attendance, eventsBetween, dayKeys,
-    setNow, tap, confirmTap, closingReport, flow, setPower, gaps, afterCloseReport, addIncident, sync, importWorkbook, clearCache, closures, inOpenHours,
+    setNow, tap, confirmTap, closingReport, flow, setPower, setBattery, setSensor, reportIncident, gaps, afterCloseReport, addIncident, sync, importWorkbook, clearCache, closures, inOpenHours,
   };
 })();

@@ -139,28 +139,55 @@ for a, b, _ in truth_people:
 # 門鎖事件
 for d in range(DAYS):
     day = START + timedelta(days=d)
-    lock_events.append({'time': day.replace(hour=8), 'type': '自動解鎖', 'card_no': ''})
+    lock_events.append({'time': day.replace(hour=8), 'type': '自動解鎖', 'card_no': '', 'note': '開放時段'})
     if d == TYPHOON_DAY:
-        lock_events.append({'time': day.replace(hour=TYPHOON_FROM), 'type': '自動上鎖', 'card_no': '', 'note': '臨時封閉'})
+        lock_events.append({'time': day.replace(hour=TYPHOON_FROM), 'type': '自動上鎖', 'card_no': '', 'note': '臨時封閉：颱風陸上警報，提前封閉'})
     else:
-        lock_events.append({'time': day + timedelta(days=1), 'type': '自動上鎖', 'card_no': ''})
-lock_events.append({'time': START + timedelta(days=6, hours=2, minutes=13), 'type': '斷電解鎖', 'card_no': '', 'note': '配電箱跳電'})
-lock_events.append({'time': START + timedelta(days=6, hours=3, minutes=41), 'type': '復電', 'card_no': '', 'note': '斷電期間未上鎖 88 分鐘'})
-lock_events.append({'time': START + timedelta(days=11, hours=6, minutes=50), 'type': '刷卡開門', 'card_no': 'NFC-7A22', 'note': '開放前補放清潔用品'})
+        lock_events.append({'time': day + timedelta(days=1), 'type': '自動上鎖', 'card_no': '', 'note': '非開放時段'})
+# 以下事件皆依系統實際會產生的格式記錄
+lock_events.append({'time': START + timedelta(days=6, hours=2, minutes=13), 'type': '斷電解鎖', 'card_no': '', 'note': ''})
+lock_events.append({'time': START + timedelta(days=6, hours=3, minutes=41), 'type': '復電', 'card_no': '', 'note': '斷電 88 分鐘'})
+lock_events.append({'time': START + timedelta(days=6, hours=3, minutes=41), 'type': '自動上鎖', 'card_no': '', 'note': '復電'})
+# 12/12 06:50 清潔人員在關閉時段刷卡開門（屬關閉後感應），2 分鐘後自動上鎖
+OPEN_T = START + timedelta(days=11, hours=6, minutes=50)
+lock_events.append({'time': OPEN_T, 'type': '刷卡開門', 'card_no': 'NFC-7A22', 'note': ''})
+lock_events.append({'time': OPEN_T + timedelta(minutes=2), 'type': '自動上鎖', 'card_no': '', 'note': '刷卡開門結束'})
+taps.append({'time': OPEN_T, 'card_no': 'NFC-7A22', 'name': '陳志明', 'type': '關閉後感應', 'shift_id': ''})
 lock_events.sort(key=lambda e: e['time'])
 
-incidents = [
-    {'incident_id': 'INC-001', 'time': START + timedelta(days=2, hours=13, minutes=20), 'source': '人工回報', 'type': '菸桶',
-     'desc': '菸桶入口被菸盒塞住', 'status': '已完成', 'assignee': '設備維護 李先生', 'resolution': '清除阻塞，加貼勿投菸盒告示'},
-    {'incident_id': 'INC-002', 'time': START + timedelta(days=5, hours=10, minutes=31), 'source': '人工回報', 'type': '門扇',
-     'desc': '門關不緊，門框縫隙明顯', 'status': '處理中', 'assignee': '設備維護 李先生', 'resolution': '已報修，等待廠商排程'},
-    {'incident_id': 'INC-003', 'time': START + timedelta(days=6, hours=3, minutes=41), 'source': '設備', 'type': '設備故障',
-     'desc': '斷電解鎖 88 分鐘（關閉時段未上鎖）', 'status': '已完成', 'assignee': '承辦人員 黃小姐', 'resolution': '確認為配電箱跳電，已復電'},
-    {'incident_id': 'INC-004', 'time': START + timedelta(days=12, hours=18, minutes=5), 'source': '設備', 'type': '電量不足',
-     'desc': '讀卡機電量低於 20%', 'status': '待處理', 'assignee': '', 'resolution': ''},
-    {'incident_id': 'INC-005', 'time': START + timedelta(days=13, hours=22, minutes=40), 'source': '人工回報', 'type': '環境髒亂',
-     'desc': '地面菸蒂散落較多', 'status': '待處理', 'assignee': '', 'resolution': ''},
+def shift_cleaner(t):
+    key = t.strftime('%Y-%m-%d')
+    sh = [s for s in shifts if s['date'] == key]
+    name = (sh[1] if t.hour >= 17 and len(sh) > 1 else sh[0])['cleaner']
+    return next(c for c in cleaners if c['name'] == name)
+
+def log(t, who, text):
+    return {'time': t, 'text': f'{who}：{text}'}
+
+ADMIN, MAINT = '承辦人員 黃小姐', '設備維護 李先生'
+inc_rows = [
+    # (時間, 來源, 類型, 說明, 狀態, 處理人員, 結果, 處理紀錄)
+    (START + timedelta(days=2, hours=13, minutes=20), '人工回報', '菸桶', '清潔人員現場回報', '已完成', MAINT, '菸桶入口被菸盒塞住，已清除並加貼勿投菸盒告示',
+     [(timedelta(minutes=40), ADMIN, f'待處理 → 處理中，指派 {MAINT}'),
+      (timedelta(hours=3), MAINT, '處理中 → 已完成，結果：菸桶入口被菸盒塞住，已清除並加貼勿投菸盒告示')]),
+    (START + timedelta(days=5, hours=10, minutes=31), '人工回報', '門扇', '清潔人員現場回報', '處理中', MAINT, '門關不緊，已報修，等待廠商排程',
+     [(timedelta(hours=1), ADMIN, f'待處理 → 處理中，指派 {MAINT}'),
+      (timedelta(hours=5), MAINT, '處理中 → 處理中，結果：門關不緊，已報修，等待廠商排程')]),
+    (START + timedelta(days=6, hours=3, minutes=41), '設備', '設備故障', '斷電未上鎖 88 分鐘', '已完成', ADMIN, '確認為配電箱跳電，已復電',
+     [(timedelta(hours=5), ADMIN, f'待處理 → 已完成，指派 {ADMIN}，結果：確認為配電箱跳電，已復電')]),
+    (START + timedelta(days=12, hours=18, minutes=5), '設備', '電量不足', '讀卡機電量低於 20%', '待處理', '', '', []),
+    (START + timedelta(days=13, hours=22, minutes=40), '人工回報', '環境髒亂', '清潔人員現場回報', '待處理', '', '', []),
 ]
+incidents = []
+for n, (t, src, typ, desc, st, who, res, lg) in enumerate(inc_rows, 1):
+    incidents.append({'incident_id': f'INC-{n:03d}', 'time': t, 'source': src, 'type': typ, 'desc': desc, 'status': st,
+                      'assignee': who, 'resolution': res, 'log': [log(t + dt, w, x) for dt, w, x in lg]})
+    if src == '人工回報':
+        c = shift_cleaner(t)
+        taps.append({'time': t, 'card_no': c['card_no'], 'name': c['name'], 'type': '異常回報', 'shift_id': '', 'incident_type': typ})
+taps.sort(key=lambda e: e['time'])
+device = {'battery': '低', 'sensor': '正常'}
+device_events = [{'time': START + timedelta(days=12, hours=18, minutes=5), 'type': '電量不足', 'note': '讀卡機'}]
 
 settings = {'capacity': 8, 'nmax': 12, 'diff_threshold': 20, 'rate_window_days': 7,
             'min_counts_for_rin': 20, 'open': '08:00', 'close': '24:00', 'calib_interval_h': 2}
@@ -184,7 +211,9 @@ data = {
     'taps': ser(taps),
     'flow_events': [[fmt(e['time']), 1 if e['direction'] == '進入' else 0] for e in events],
     'lock_events': ser(lock_events),
-    'incidents': ser(incidents),
+    'incidents': [dict(r, log=ser(r['log'])) for r in ser(incidents)],
+    'device': device,
+    'device_events': ser(device_events),
     'schedules': schedules,
     'truth_hourly': {k: [v['in'], v['out']] for k, v in sorted(truth_hourly.items())},
     'sync': {'last_sync': '2026-12-15 08:30:00', 'device': '現場控制器 CTRL-01', 'pending': 0},
@@ -228,8 +257,8 @@ def sheet(name, header, rows):
 sheet('清潔人員', ['人員編號', '姓名', '感應卡號', '狀態'], [[c['cleaner_id'], c['name'], c['card_no'], c['status']] for c in cleaners])
 sheet('班別', ['班別編號', '日期', '開始', '結束', '最後一班', '排班人員'],
       [[s['shift_id'], s['date'], s['start'], s['end'], '是' if s['is_last'] else '否', s.get('cleaner', '')] for s in shifts])
-sheet('感應紀錄', ['時間', '感應卡號', '姓名', '類型', '班別編號', '點數人數', '關閉結果'],
-      [[fmt(t['time']), t['card_no'], t['name'], t['type'], t['shift_id'], t.get('counted_n', ''), t.get('result', '')] for t in taps])
+sheet('感應紀錄', ['時間', '感應卡號', '姓名', '類型', '班別編號', '點數人數', '關閉結果', '異常類型'],
+      [[fmt(t['time']), t['card_no'], t['name'], t['type'], t['shift_id'], t.get('counted_n', ''), t.get('result', ''), t.get('incident_type', '')] for t in taps])
 sheet('人流事件', ['時間', '方向'], [[fmt(e['time']), e['direction']] for e in events])
 sheet('門鎖紀錄', ['時間', '事件', '感應卡號', '備註'], [[fmt(e['time']), e['type'], e['card_no'], e.get('note', '')] for e in lock_events])
 sheet('異常紀錄', ['編號', '發生時間', '來源', '類型', '說明', '狀態', '處理人員', '處理結果'],

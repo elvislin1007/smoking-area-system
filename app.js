@@ -90,7 +90,7 @@
     $('#loginForm').addEventListener('submit', e => {
       e.preventDefault();
       const role = $('input[name=role]:checked').value;
-      user = { role, account: $('#acc').value, name: role === '管理人員' ? '黃承辦' : '李維護' };
+      user = { role, account: $('#acc').value, name: role === '管理人員' ? '承辦人員 黃小姐' : '設備維護 李先生' };
       page = 'overview'; renderShell();
     });
   }
@@ -242,7 +242,7 @@
   function recentFeed(n) {
     const S = E.S, now = S.sim.now;
     const items = [];
-    if (user.role === '管理人員') S.taps.filter(t => t.time <= now).slice(-12).forEach(t => items.push({ t: t.time, html: `<b>${esc(t.name)}</b> ${esc(t.type)}${t.result ? '（' + esc(t.result) + '）' : ''}` }));
+    if (user.role === '管理人員') S.taps.filter(t => t.time <= now).slice(-12).forEach(t => items.push({ t: t.time, html: `<b>${esc(t.name)}</b> ${esc(t.type)}${t.result ? '（' + esc(t.result) + '）' : ''}${t.incident_type ? '（' + esc(t.incident_type) + '）' : ''}` }));
     S.lockEvents.filter(e => e.time <= now).slice(-8).forEach(e => items.push({ t: e.time, html: `門鎖：${esc(e.type)}${e.note ? '．' + esc(e.note) : ''}` }));
     S.incidents.filter(i => i.time <= now).slice(-6).forEach(i => items.push({ t: i.time, html: `異常：${esc(i.type)}．${esc(i.desc)}` }));
     return items.sort((a, b) => b.t - a.t).slice(0, n).map(x => `<div class="tl-item"><div class="time">${E.fmt(x.t).slice(5)}</div><div class="bar"><i></i></div><div>${x.html}</div></div>`).join('') || '<div class="empty">尚無紀錄</div>';
@@ -384,11 +384,11 @@
     if (ui.incFilter !== '全部') rows = rows.filter(i => i.status === ui.incFilter);
     const c = s => S.incidents.filter(i => i.status === s).length;
     const st = E.liveStatus(), pw = S.sim.power;
-    const dev = [['讀卡機', pw ? '正常' : '斷電'], ['人流感測器', pw ? '正常' : '斷電'], ['現場顯示', pw ? stateText(st.state) : '斷電'], ['外側門鎖', st.lock.text], ['現場控制器', pw ? `正常．待同步 ${S.sync.pending} 筆` : '斷電']];
+    const dev = [['讀卡機', pw ? (S.sim.battery === '低' ? '電量不足' : '正常') : '斷電'], ['人流感測器', pw ? (S.sim.sensor === '故障' ? '故障' : '正常') : '斷電'], ['現場顯示', pw ? stateText(st.state) : '斷電'], ['外側門鎖', st.lock.text], ['現場控制器', pw ? `正常．待同步 ${S.sync.pending} 筆` : '斷電']];
     el.innerHTML = `
       <div class="card" style="margin-bottom:16px"><h3>設備狀態</h3>
         <div class="table-wrap"><table><thead><tr><th>設備</th><th>狀態</th></tr></thead><tbody>
-          ${dev.map(([n, v]) => `<tr><td>${n}</td><td>${tag(v, v === '斷電' || v.startsWith('斷電') ? 'bad' : 'ok')}</td></tr>`).join('')}
+          ${dev.map(([n, v]) => `<tr><td>${n}</td><td>${tag(v, ['斷電', '故障', '電量不足'].includes(v) ? 'bad' : 'ok')}</td></tr>`).join('')}
         </tbody></table></div>
       </div>
       <div class="grid g3" style="margin-bottom:16px">
@@ -397,7 +397,7 @@
         <div class="card kpi"><div class="label"><span class="dot" style="background:var(--ok)"></span>已完成</div><div class="value">${c('已完成')}</div></div>
       </div>
       <div class="card">
-        <div class="toolbar"><div class="seg">${['全部', '待處理', '處理中', '已完成'].map(s => `<button data-f="${s}" class="${ui.incFilter === s ? 'on' : ''}">${s}</button>`).join('')}</div><div class="spacer"></div><button class="btn primary" id="newInc">新增異常</button></div>
+        <div class="toolbar"><div class="seg">${['全部', '待處理', '處理中', '已完成'].map(s => `<button data-f="${s}" class="${ui.incFilter === s ? 'on' : ''}">${s}</button>`).join('')}</div></div>
         <div class="table-wrap"><table><thead><tr><th>編號</th><th>發生時間</th><th>來源</th><th>類型</th><th>說明</th><th>處理人員</th><th>狀態</th><th></th></tr></thead><tbody>
           ${rows.map(i => `<tr><td>${esc(i.incident_id)}</td><td>${E.fmt(i.time)}</td><td>${esc(i.source)}</td><td>${esc(i.type)}</td><td style="white-space:normal;min-width:220px">${esc(i.desc)}</td><td>${esc(i.assignee || '—')}</td>
             <td>${tag(i.status, i.status === '已完成' ? 'ok' : i.status === '處理中' ? 'warn' : 'bad')}</td><td><button class="btn sm" data-inc="${esc(i.incident_id)}">處理</button></td></tr>`).join('') || '<tr><td colspan="8" class="empty">沒有符合的異常</td></tr>'}
@@ -405,13 +405,6 @@
       </div>`;
     el.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { ui.incFilter = b.dataset.f; renderPage(); }));
     el.querySelectorAll('[data-inc]').forEach(b => b.addEventListener('click', () => incDrawer(b.dataset.inc)));
-    $('#newInc').addEventListener('click', () => {
-      openDrawer(`<h3>新增異常</h3><div class="grid" style="gap:10px">
-        <div class="field"><label>類型</label><select id="niType">${['門扇', '菸桶', '環境髒亂', '設備故障', '電量不足', '其他'].map(t => `<option>${t}</option>`).join('')}</select></div>
-        <div class="field"><label>說明</label><textarea id="niDesc" rows="3"></textarea></div></div>
-        <div class="toolbar" style="margin-top:14px"><button class="btn primary" id="niSave">新增</button><button class="btn" data-close>取消</button></div>`);
-      $('#niSave').addEventListener('click', () => { const d = $('#niDesc').value.trim(); if (!d) { toast('請填寫說明', 'warn'); return; } E.addIncident({ source: '人工回報', type: $('#niType').value, desc: d }); closeDrawer(); renderShell(); toast('已新增異常'); });
-    });
   }
   function incDrawer(id) {
     const i = E.S.incidents.find(x => x.incident_id === id);
@@ -457,7 +450,9 @@
               <div class="sub-actions"><button data-k="back">倒退</button><button data-k="ok" style="border-color:#6fd1a8;color:#fff">確認送出</button><button data-k="cancel">取消</button></div>`
             : `<div style="font-size:12px;color:#8fa6a0">感應卡</div>
               <div class="cards">${S.cleaners.map(c => `<button class="nfc-card" data-card="${esc(c.card_no)}">${admin ? esc(c.name) : '感應卡'}<small>${esc(c.card_no)}${c.status !== '啟用' ? '．停用' : ''}</small></button>`).join('')}</div>
-              <div class="sub-actions"><button id="kClose" ${ui.closeMode ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.closeMode ? '取消關閉回報' : '最後一班：關閉回報'}</button><button id="kInc">回報異常</button></div>`}
+              ${ui.reportStep === 'type'
+                ? `<div class="sub-actions">${['門扇', '菸桶', '環境髒亂', '其他'].map(t => `<button data-it="${t}">${t}</button>`).join('')}<button data-it="">取消</button></div>`
+                : `<div class="sub-actions"><button id="kClose" ${ui.closeMode ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.closeMode ? '取消關閉回報' : '最後一班：關閉回報'}</button><button id="kInc" ${ui.reportStep ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.reportStep ? '取消回報異常' : '回報異常'}</button></div>`}`}
           </div>
         </div>
         <div class="grid" style="align-content:start">
@@ -473,14 +468,20 @@
             ${E.attendance().filter(a => a.shift.date === day).map(a => `<tr><td>${a.shift.start}–${a.shift.end}${a.shift.is_last ? ' ' + tag('最後一班', 'info') : ''}</td><td>${esc(a.shift.cleaner || a.name)}</td><td>${tag(a.status, a.kind)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">今日沒有班別</td></tr>'}
             </tbody></table></div>
           </div>` : ''}
-          <div class="card"><h3>電源</h3>
-            <div class="toolbar"><button class="btn ${S.sim.power ? 'danger' : 'primary'}" id="pwr">${S.sim.power ? '斷電' : '恢復供電'}</button></div>
+          <div class="card"><h3>設備</h3>
+            <div class="toolbar">
+              <button class="btn ${S.sim.power ? 'danger' : 'primary'}" id="pwr">${S.sim.power ? '斷電' : '恢復供電'}</button>
+              <button class="btn ${S.sim.battery === '低' ? 'primary' : 'danger'}" id="bat">${S.sim.battery === '低' ? '更換讀卡機電池' : '讀卡機電量不足'}</button>
+              <button class="btn ${S.sim.sensor === '故障' ? 'primary' : 'danger'}" id="sen">${S.sim.sensor === '故障' ? '修復人流感測器' : '人流感測器故障'}</button>
+            </div>
           </div>
         </div>
       </div>`;
     const setMsg = m => { ui.kioskMsg = m; const k = $('#kmsg'); if (k) k.textContent = m; };
     el.querySelectorAll('[data-card]').forEach(b => b.addEventListener('click', () => {
       if (ui.closeMode) { ui.closeMode = false; const r = E.closingReport(b.dataset.card); setMsg(r.msg); if (!r.ok) toast(r.msg, 'warn'); renderShell(); return; }
+      if (ui.reportStep === 'type') { toast('請先選擇異常類型', 'warn'); return; }
+      if (ui.reportStep) { const r = E.reportIncident(b.dataset.card, ui.reportStep); ui.reportStep = null; setMsg(r.msg); if (!r.ok) toast(r.msg, 'warn'); renderShell(); return; }
       const r = E.tap(b.dataset.card);
       if (r.action === 'count') { ui.pending = { card: b.dataset.card, type: r.type, shift: r.shift, cleaner: r.cleaner, num: '' }; ui.kioskMsg = '請輸入區內人數'; renderPage(); }
       else { setMsg(r.msg); if (!r.ok) toast(r.msg, 'warn'); renderShell(); }
@@ -503,16 +504,17 @@
     }));
     const kc = $('#kClose');
     if (kc) kc.addEventListener('click', () => {
-      ui.closeMode = !ui.closeMode; ui.kioskMsg = '請感應卡片'; renderPage();
+      ui.closeMode = !ui.closeMode; ui.reportStep = null; ui.kioskMsg = '請感應卡片'; renderPage();
     });
     const ki = $('#kInc');
-    if (ki) ki.addEventListener('click', () => {
-      openDrawer(`<h3>回報異常</h3>
-        <div class="grid g2" style="gap:8px">${['門扇', '菸桶', '環境髒亂', '其他'].map(t => `<button class="btn" data-it="${t}">${t}</button>`).join('')}</div>`);
-      document.querySelectorAll('[data-it]').forEach(b => b.addEventListener('click', () => { const id = E.addIncident({ source: '人工回報', type: b.dataset.it, desc: '現場回報：' + b.dataset.it }); E.S.sync.pending++; E.save(); closeDrawer(); setMsg('已回報'); renderShell(); }));
-    });
+    if (ki) ki.addEventListener('click', () => { ui.closeMode = false; ui.reportStep = ui.reportStep ? null : 'type'; ui.kioskMsg = ui.reportStep ? '請選擇異常類型' : '請感應卡片'; renderPage(); });
+    el.querySelectorAll('[data-it]').forEach(b => b.addEventListener('click', () => {
+      ui.reportStep = b.dataset.it || null; ui.kioskMsg = '請感應卡片'; renderPage();
+    }));
     el.querySelectorAll('[data-flow]').forEach(b => b.addEventListener('click', () => { const [d, n] = b.dataset.flow.split(',').map(Number); E.flow(d, n); renderShell(); }));
     $('#pwr').addEventListener('click', () => { E.setPower(!S.sim.power); renderShell(); });
+    $('#bat').addEventListener('click', () => { E.setBattery(S.sim.battery !== '低'); renderShell(); });
+    $('#sen').addEventListener('click', () => { E.setSensor(S.sim.sensor === '故障'); renderShell(); });
   }
 
   // ---------- 資料匯入匯出 ----------
@@ -524,7 +526,7 @@
         <div class="card"><h3>現場資料同步</h3>
           <div class="row"><span>最後同步</span><span>${E.fmt(S.sync.last)}</span></div>
           <div class="row"><span>待同步</span><span>${S.sync.pending} 筆</span></div>
-          <div class="row"><span>缺漏區間</span><span>${gaps.map(g => E.fmt(g.s) + ' ～ ' + (g.e ? E.fmt(g.e).slice(11) : '目前')).join('<br>') || '無'}</span></div>
+          <div class="row"><span>缺漏區間</span><span>${gaps.map(g => E.fmt(g.s) + ' ～ ' + (g.e ? (E.dayKey(g.e) === E.dayKey(g.s) ? E.fmt(g.e).slice(11) : E.fmt(g.e)) : '目前') + '（' + g.label + '）').join('<br>') || '無'}</span></div>
           <button class="btn primary" style="margin-top:12px" id="syncBtn">同步</button>
         </div>
         <div class="card"><h3>匯出報表</h3>
