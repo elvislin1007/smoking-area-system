@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v17';
+  const STORE_KEY = 'ssams-demo-v18';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -564,32 +564,45 @@ const Engine = (() => {
     S.incidents.push({ incident_id: id, time: S.sim.now, status: '待處理', assignee: '', log: [], ...x });
     save(); return id;
   }
-  // 同步：人員到現場以手機 App 連線現場控制器，上傳紀錄並下載最新設定
-  // 第一段：人員在現場用手機 App 連線控制器，讀取紀錄存在手機，並把手機內的設定寫入現場
-  function phoneSync() {
+  // 手機 App 四個動作：在現場「讀取紀錄」「寫入設定」；回到後台「上傳紀錄」「下載設定」
+  function phoneRead() {
     if (!S.sim.power) return { ok: false, msg: '現場斷電，無法連線' };
     ensurePhone(S);
-    S.phone.readAt = S.sim.now;
+    S.phone.readAt = S.sim.now; save();
+    return { ok: true, msg: `已從現場讀取紀錄（至 ${fmt(S.sim.now).slice(5)}）存入手機` };
+  }
+  function phoneWrite() {
+    if (!S.sim.power) return { ok: false, msg: '現場斷電，無法連線' };
+    ensurePhone(S);
+    if (same(S.phone.config, S.deviceConfig)) return { ok: true, msg: '手機內的設定與現場相同，不需寫入' };
     S.deviceConfig = clone(S.phone.config);
     clearCache(); save();
-    return { ok: true, msg: '已讀取現場紀錄' };
+    return { ok: true, msg: '已將手機內的設定寫入現場' };
   }
-  // 第二段：手機回到有網路的地方，把手機內的資料上傳後台，並下載最新設定到手機
-  function sync() {
+  function uploadRecords() {
     ensurePhone(S);
-    const fresh = S.phone.readAt > S.sync.last;
-    if (fresh) S.sync.last = S.phone.readAt;
-    S.sync.pending = 0;
-    const cfgNew = !same(S.phone.config, configOf(S));
-    S.phone.config = configOf(S);
+    if (!(S.phone.readAt > S.sync.last)) return { ok: false, msg: '手機內沒有新的現場紀錄，請先到現場讀取' };
+    S.sync.last = S.phone.readAt; S.sync.pending = 0;
     clearCache(); save();
-    return { ok: true, msg: fresh ? '已上傳手機內的現場資料' : (cfgNew ? '手機內沒有新的現場資料；已下載最新設定' : '手機內沒有新的現場資料') };
+    return { ok: true, msg: `已將手機內的紀錄（至 ${fmt(S.sync.last).slice(5)}）上傳後台` };
   }
+  function downloadConfig() {
+    ensurePhone(S);
+    if (same(S.phone.config, configOf(S))) return { ok: true, msg: '手機內已是最新設定' };
+    S.phone.config = configOf(S); save();
+    return { ok: true, msg: '已將後台最新設定下載到手機' };
+  }
+  // 手機內設定狀態
+  function phoneState() {
+    ensurePhone(S);
+    return { unuploaded: S.phone.readAt > S.sync.last, readAt: S.phone.readAt, newCfgForSite: !same(S.phone.config, S.deviceConfig), cfgBehind: !same(S.phone.config, configOf(S)) };
+  }
+
 
   return {
     INCIDENT_TYPES: ['門扇', '菸桶', '排風設備', '照明', '燈號顯示', '設施損壞'],
     get S() { return S; }, load, save, reset, parse, fmt, fmtTime, dayKey, dayStart, hm, H, M, DAY,
     liveStatus, siteStatus, occupancyNow, rates, correctionsFor, hourly, fullStats, attendance, eventsBetween, dayKeys,
-    currentShift, withView, configPending, configState, phoneSync, appClose, appClosed, setNow, tap, confirmTap, flow, setPower, setBattery, setSensor, reportIncident, gaps, addIncident, sync, clearCache, closures, inOpenHours,
+    currentShift, withView, configPending, configState, phoneRead, phoneWrite, uploadRecords, downloadConfig, phoneState, appClose, appClosed, setNow, tap, confirmTap, flow, setPower, setBattery, setSensor, reportIncident, gaps, addIncident, clearCache, closures, inOpenHours,
   };
 })();

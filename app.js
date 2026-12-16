@@ -480,8 +480,11 @@
           </div>
           <div class="card"><h3>手機 App（現場連線）</h3>
             <div class="row"><span>現場封閉</span><span>${E.appClosed(S.sim.now) ? tag('已封閉', 'warn') : tag('未封閉', 'ok')} <button class="btn sm" id="appClo">${E.appClosed(S.sim.now) ? '恢復開放' : '立即封閉'}</button></span></div>
+            <div class="row"><span>手機內紀錄</span><span>${E.phoneState().unuploaded ? `已讀取至 ${E.fmt(E.phoneState().readAt).slice(5)}，未上傳` : '無未上傳紀錄'}</span></div>
+            <div class="row"><span>手機內設定</span><span>${E.phoneState().newCfgForSite ? tag('有新設定待寫入現場', 'warn') : tag('與現場相同', 'ok')}</span></div>
             <div class="toolbar" style="margin-top:10px">
-              <button class="btn" id="appSync">連線讀取</button>
+              <button class="btn" id="appRead">讀取現場紀錄 → 手機</button>
+              <button class="btn" id="appWrite">手機設定 → 寫入現場</button>
             </div>
           </div>
         </div>
@@ -522,7 +525,8 @@
     $('#bat').addEventListener('click', () => { E.setBattery(S.sim.battery !== '低'); renderShell(); });
     $('#sen').addEventListener('click', () => { E.setSensor(S.sim.sensor === '斷線'); renderShell(); });
     $('#appClo').addEventListener('click', () => { const r = E.appClose(!E.appClosed(S.sim.now), user.name); if (r.msg) toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
-    $('#appSync').addEventListener('click', () => { const r = E.phoneSync(); toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
+    $('#appRead').addEventListener('click', () => { const r = E.phoneRead(); toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
+    $('#appWrite').addEventListener('click', () => { const r = E.phoneWrite(); toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
   }
 
   // ---------- 資料同步與匯出 ----------
@@ -533,12 +537,15 @@
       <div class="grid g2">
         <div class="card"><h3>現場資料同步</h3>
           <div class="row"><span>最後同步</span><span>${E.fmt(S.sync.last)}</span></div>
-          <div class="row"><span>手機內資料</span><span>${S.phone.readAt > S.sync.last ? `讀取至 ${E.fmt(S.phone.readAt)}，尚未上傳` : '無新資料'}</span></div>
+          <div class="row"><span>手機內紀錄</span><span>${E.phoneState().unuploaded ? `已讀取至 ${E.fmt(E.phoneState().readAt)}，未上傳` : '無未上傳紀錄'}</span></div>
           <div class="row"><span>上傳</span><span>門鎖、清潔、人流、異常紀錄</span></div>
           <div class="row"><span>寫入現場</span><span>開放時段、預排封閉、感應卡名單、容量上限</span></div>
-          <div class="row"><span>現場設定</span><span>${{ ok: '已是最新', phone: '已存入手機，待到現場寫入', back: '有變更，待手機同步' }[E.configState()]}</span></div>
+          <div class="row"><span>現場設定</span><span>${{ ok: '已是最新', phone: '已下載到手機，待到現場寫入', back: '有變更，待下載到手機' }[E.configState()]}</span></div>
           <div class="row"><span>缺漏區間</span><span>${gaps.map(g => E.fmt(g.s) + ' ～ ' + (g.e ? (E.dayKey(g.e) === E.dayKey(g.s) ? E.fmt(g.e).slice(11) : E.fmt(g.e)) : '同步時尚未恢復') + '（' + g.label + '）').join('<br>') || '無'}</span></div>
-          <button class="btn primary" style="margin-top:12px" id="syncBtn">手機資料上傳</button>
+          <div class="toolbar" style="margin-top:12px">
+            <button class="btn primary" id="upBtn">手機紀錄 → 上傳後台</button>
+            <button class="btn" id="downBtn">後台設定 → 下載到手機</button>
+          </div>
         </div>
         <div class="card"><h3>匯出報表</h3>
           <div class="toolbar"><button class="btn" id="exAll">匯出整合報表</button>${admin ? '<button class="btn" id="exAccess">匯出查閱紀錄</button>' : ''}</div>
@@ -558,7 +565,8 @@
       }
       exportBook('整合報表', sheets);
     }));
-    $('#syncBtn').addEventListener('click', () => { const r = E.sync(); toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
+    $('#upBtn').addEventListener('click', () => { const r = E.uploadRecords(); toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
+    $('#downBtn').addEventListener('click', () => { const r = E.downloadConfig(); toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
     if (admin) $('#exAccess').addEventListener('click', () => exportSheet('查閱紀錄', [['時間', '帳號', '查閱內容']].concat(S.accessLog.map(a => [E.fmt(a.time), a.user, a.target]))));
     if (admin) $('#reset').addEventListener('click', () => { if (confirm('確定要重設資料嗎？')) { E.reset(); ui.pending = null; toast('已重設資料'); renderShell(); } });
   }
