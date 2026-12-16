@@ -200,18 +200,8 @@
     const peak = hrs.reduce((m, h) => h.cIn > m.cIn ? h : m, hrs[0]);
     const trend = E.dayKeys().slice(-8).map(k => { const hh = E.hourly(k, k === day ? now : null); return { k, c: hh.reduce((s, h) => s + h.cIn, 0), r: hh.reduce((s, h) => s + h.rawIn, 0) }; });
     el.innerHTML = `
-      <div class="grid g-2-1" style="margin-bottom:16px">
-        <div class="card">
-          <div class="status-hero">
-            <div class="light ${st.state}">${st.state === 'open' ? '開放中' : st.state === 'full' ? '已滿' : '已關閉'}</div>
-            <div style="flex:1">
-              <div class="big">${stateText(st.state)}</div>
-              <div class="meta">${esc(st.reason)}</div>
-              <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${tag('門鎖：' + st.lock.text, st.lock.kind)}${S.sim.power ? tag('電源正常', 'mute') : tag('斷電中', 'bad')}</div>
-            </div>
-            <div style="text-align:right"><div class="kpi"><div class="label" style="justify-content:flex-end">同步時在場</div><div class="value">${st.occ}<small>/ ${S.settings.capacity} 人</small></div></div></div>
-          </div>
-        </div>
+      <div class="grid" style="grid-template-columns:auto 1fr;margin-bottom:16px;align-items:start">
+        <div class="card"><div class="light ${st.state}">${st.state === 'closed' ? '已關閉' : '開放中'}</div></div>
         <div class="card">
           <div class="card-head"><h3>近期動態</h3></div>
           <div class="timeline">${recentFeed(6)}</div>
