@@ -606,7 +606,7 @@ const Engine = (() => {
   }
 
   return {
-    INCIDENT_TYPES: ['門扇', '菸桶', '排風設備', '照明', '燈號顯示', '設施損壞', '漏水積水', '人員滯留'],
+    INCIDENT_TYPES: ['門扇', '菸桶', '排風設備', '照明', '燈號顯示', '設施損壞'],
     get S() { return S; }, load, save, reset, parse, fmt, fmtTime, dayKey, dayStart, hm, H, M, DAY,
     liveStatus, siteStatus, occupancyNow, rates, correctionsFor, hourly, fullStats, attendance, eventsBetween, dayKeys,
     withView, configPending, appClose, appClosed, setNow, tap, confirmTap, closingReport, flow, setPower, setBattery, setSensor, reportIncident, gaps, afterCloseReport, addIncident, sync, importWorkbook, clearCache, closures, inOpenHours,
