@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v11';
+  const STORE_KEY = 'ssams-demo-v12';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -34,7 +34,15 @@ const Engine = (() => {
   const clone = x => JSON.parse(JSON.stringify(x));
   const configOf = st => ({ settings: clone(st.settings), schedules: clone(st.schedules), cleaners: clone(st.cleaners) });
   function CFG() { return S.deviceConfig || S; }
-  function configPending() { return JSON.stringify(configOf(S)) !== JSON.stringify(S.deviceConfig || configOf(S)); }
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function ensurePhone(st) { if (!st.phone) st.phone = { readAt: st.sync.last, config: clone(st.deviceConfig || configOf(st)) }; }
+  // 現場設定狀態：已是最新／已存入手機待寫入現場／待手機同步
+  function configState() {
+    const cur = configOf(S);
+    if (same(cur, S.deviceConfig || cur)) return 'ok';
+    return same(cur, S.phone.config) ? 'phone' : 'back';
+  }
+  function configPending() { return configState() !== 'ok'; }
   const tOf = x => Array.isArray(x) ? x[0] : x.time;
   // 由紀錄推出某時間點的設備狀態
   function deviceStateAt(st, T) {
@@ -98,11 +106,12 @@ const Engine = (() => {
     if (!force) {
       try {
         const raw = localStorage.getItem(STORE_KEY);
-        if (raw) { S = JSON.parse(raw); if (!S.deviceConfig) S.deviceConfig = configOf(S); return S; }
+        if (raw) { S = JSON.parse(raw); if (!S.deviceConfig) S.deviceConfig = configOf(S); ensurePhone(S); return S; }
       } catch (e) { /* 無法使用 localStorage 時改用 Demo 資料 */ }
     }
     S = fromDemo(window.DEMO_DATA);
     S.deviceConfig = configOf(S);
+    ensurePhone(S);
     simulateBackground(S.sim.now);
     save();
     return S;
@@ -408,6 +417,7 @@ const Engine = (() => {
     Object.assign(S.sim, deviceStateAt(S, t));
     S.sim.simulatedUntil = Math.min(S.sim.simulatedUntil, t);
     S.sync.last = Math.min(S.sync.last, t);
+    ensurePhone(S); S.phone.readAt = Math.min(S.phone.readAt, t);
   }
   function autoLockEvents(a, b) {
     if (!S.sim.power) return;
@@ -571,12 +581,25 @@ const Engine = (() => {
     save(); return id;
   }
   // 同步：人員到現場以手機 App 連線現場控制器，上傳紀錄並下載最新設定
-  function sync() {
+  // 第一段：人員在現場用手機 App 連線控制器，讀取紀錄存在手機，並把手機內的設定寫入現場
+  function phoneSync() {
     if (!S.sim.power) return { ok: false, msg: '現場斷電，無法連線' };
-    S.sync.last = S.sim.now; S.sync.pending = 0;
-    S.deviceConfig = configOf(S);
+    ensurePhone(S);
+    S.phone.readAt = S.sim.now;
+    S.deviceConfig = clone(S.phone.config);
     clearCache(); save();
-    return { ok: true, msg: '同步完成' };
+    return { ok: true, msg: '已讀取現場紀錄' };
+  }
+  // 第二段：手機回到有網路的地方，把手機內的資料上傳後台，並下載最新設定到手機
+  function sync() {
+    ensurePhone(S);
+    const fresh = S.phone.readAt > S.sync.last;
+    if (fresh) S.sync.last = S.phone.readAt;
+    S.sync.pending = 0;
+    const cfgNew = !same(S.phone.config, configOf(S));
+    S.phone.config = configOf(S);
+    clearCache(); save();
+    return { ok: true, msg: fresh ? '已上傳手機內的現場資料' : (cfgNew ? '手機內沒有新的現場資料；已下載最新設定' : '手機內沒有新的現場資料') };
   }
 
   // ---------- 匯入 Excel ----------
@@ -609,6 +632,6 @@ const Engine = (() => {
     INCIDENT_TYPES: ['門扇', '菸桶', '排風設備', '照明', '燈號顯示', '設施損壞'],
     get S() { return S; }, load, save, reset, parse, fmt, fmtTime, dayKey, dayStart, hm, H, M, DAY,
     liveStatus, siteStatus, occupancyNow, rates, correctionsFor, hourly, fullStats, attendance, eventsBetween, dayKeys,
-    withView, configPending, appClose, appClosed, setNow, tap, confirmTap, closingReport, flow, setPower, setBattery, setSensor, reportIncident, gaps, afterCloseReport, addIncident, sync, importWorkbook, clearCache, closures, inOpenHours,
+    withView, configPending, configState, phoneSync, appClose, appClosed, setNow, tap, confirmTap, closingReport, flow, setPower, setBattery, setSensor, reportIncident, gaps, afterCloseReport, addIncident, sync, importWorkbook, clearCache, closures, inOpenHours,
   };
 })();

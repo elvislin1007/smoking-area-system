@@ -38,9 +38,9 @@
 
   // ---------- 共用 ----------
   function toast(msg, kind = '') {
-    const box = $('#toasts'); const el = document.createElement('div');
-    el.className = 'toast ' + kind; el.textContent = msg; box.appendChild(el);
-    setTimeout(() => el.remove(), 3600);
+    const el = document.createElement('div');
+    el.className = 'toast ' + kind; el.textContent = msg;
+    setTimeout(() => { const box = $('#toasts'); if (box) box.appendChild(el); setTimeout(() => el.remove(), 3600); }, 0); // 等畫面重繪後再顯示
   }
   function logAccess(target) { E.S.accessLog.push({ time: E.S.sim.now, user: user.account, target }); E.save(); }
   function tag(text, kind) { return `<span class="tag ${kind}">${esc(text)}</span>`; }
@@ -477,7 +477,7 @@
           <div class="card"><h3>手機 App（現場連線）</h3>
             <div class="row"><span>現場封閉</span><span>${E.appClosed(S.sim.now) ? tag('已封閉', 'warn') : tag('未封閉', 'ok')} <button class="btn sm" id="appClo">${E.appClosed(S.sim.now) ? '恢復開放' : '立即封閉'}</button></span></div>
             <div class="toolbar" style="margin-top:10px">
-              <button class="btn" id="appSync">同步</button>
+              <button class="btn" id="appSync">連線讀取</button>
             </div>
           </div>
         </div>
@@ -521,7 +521,7 @@
     $('#bat').addEventListener('click', () => { E.setBattery(S.sim.battery !== '低'); renderShell(); });
     $('#sen').addEventListener('click', () => { E.setSensor(S.sim.sensor === '斷線'); renderShell(); });
     $('#appClo').addEventListener('click', () => { const r = E.appClose(!E.appClosed(S.sim.now), user.name); if (r.msg) toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
-    $('#appSync').addEventListener('click', () => { const r = E.sync(); toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
+    $('#appSync').addEventListener('click', () => { const r = E.phoneSync(); toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
   }
 
   // ---------- 資料匯入匯出 ----------
@@ -532,11 +532,12 @@
       <div class="grid g2">
         <div class="card"><h3>現場資料同步</h3>
           <div class="row"><span>最後同步</span><span>${E.fmt(S.sync.last)}</span></div>
+          <div class="row"><span>手機內資料</span><span>${S.phone.readAt > S.sync.last ? `讀取至 ${E.fmt(S.phone.readAt)}，尚未上傳` : '無新資料'}</span></div>
           <div class="row"><span>上傳</span><span>門鎖、清潔、人流、異常紀錄</span></div>
           <div class="row"><span>寫入現場</span><span>開放時段、預排封閉、感應卡名單、容量上限</span></div>
-          <div class="row"><span>現場設定</span><span>${E.configPending() ? '有變更，待下次同步' : '已是最新'}</span></div>
+          <div class="row"><span>現場設定</span><span>${{ ok: '已是最新', phone: '已存入手機，待到現場寫入', back: '有變更，待手機同步' }[E.configState()]}</span></div>
           <div class="row"><span>缺漏區間</span><span>${gaps.map(g => E.fmt(g.s) + ' ～ ' + (g.e ? (E.dayKey(g.e) === E.dayKey(g.s) ? E.fmt(g.e).slice(11) : E.fmt(g.e)) : '同步時尚未恢復') + '（' + g.label + '）').join('<br>') || '無'}</span></div>
-          <button class="btn primary" style="margin-top:12px" id="syncBtn">手機 App 連線同步</button>
+          <button class="btn primary" style="margin-top:12px" id="syncBtn">手機資料上傳</button>
         </div>
         <div class="card"><h3>匯出報表</h3>
           <div class="toolbar"><button class="btn" id="exAll">匯出整合報表</button>${admin ? '<button class="btn" id="exAccess">匯出查閱紀錄</button>' : ''}</div>
