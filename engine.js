@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v16';
+  const STORE_KEY = 'ssams-demo-v17';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -96,7 +96,6 @@ const Engine = (() => {
       st.shifts.push({ shift_id: 'SH151', date: today, start: '10:00', end: '12:00', cleaner: '陳志明' });
       st.shifts.push({ shift_id: 'SH152', date: today, start: '22:00', end: '24:00', cleaner: '林淑芬' });
       st.lockEvents.push({ time: parse(today + ' 08:00:00'), type: '自動解鎖', card_no: '', note: '開放時段' });
-      st.taps.push({ time: parse(today + ' 10:58:10'), card_no: 'NFC-7A22', name: '陳志明', type: '簽到', shift_id: 'SH151', counted_n: 4 }); // 11:10 時仍在班
     }
     return st;
   }
