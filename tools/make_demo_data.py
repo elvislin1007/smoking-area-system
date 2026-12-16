@@ -92,7 +92,7 @@ for d in range(DAYS):
         missing_out = (d == 4 and sno == 1)            # 一次漏簽退
         late = (d == 6 and sno == 1)                   # 一次遲到
         if late:
-            arrive = day.replace(hour=11, minute=48)
+            arrive = day.replace(hour=11, minute=45)
         work = random.randint(9, 13)
         leave = arrive + timedelta(minutes=work)
         add_visit(arrive, work, 'cleaner')

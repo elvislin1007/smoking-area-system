@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v10';
+  const STORE_KEY = 'ssams-demo-v11';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -358,7 +358,7 @@ const Engine = (() => {
     const rows = [];
     for (const sh of S.shifts) {
       const s = dayStart(sh.date) + hm(sh.start), e = dayStart(sh.date) + hm(sh.end);
-      const taps = S.taps.filter(t => t.shift_id === sh.shift_id || (!t.shift_id && t.time >= s && t.time < e + 30 * M));
+      const taps = S.taps.filter(t => t.shift_id === sh.shift_id || (!t.shift_id && t.time >= s && t.time < e));
       const inT = taps.find(t => t.type === '簽到');
       const outT = taps.find(t => t.type === '簽退' && (!inT || t.card_no === inT.card_no));
       const closeT = taps.find(t => t.type === '關閉回報');
@@ -367,7 +367,7 @@ const Engine = (() => {
       const syncAt = S.sim.syncAt ?? S.sim.now; // 後台：最後同步之後的紀錄還沒帶回來
       if (inT && outT) { status = '正常'; kind = 'ok'; }
       else if (S.sim.now < s) { status = '尚未開始'; kind = 'mute'; }
-      else if (syncAt < S.sim.now && syncAt < e + 30 * M) { status = '尚未同步'; kind = 'mute'; }
+      else if (syncAt < S.sim.now && syncAt < e) { status = '尚未同步'; kind = 'mute'; }
       else if (inT && !outT) { status = future ? '清潔中' : '未簽退'; kind = future ? 'info' : 'warn'; }
       else if (!inT && (outT || closeT)) { status = '未簽到'; kind = 'warn'; }
       else { status = S.sim.now < s ? '尚未開始' : (future ? '待到班' : '未到班'); kind = S.sim.now < s || future ? 'mute' : 'bad'; }
@@ -424,7 +424,7 @@ const Engine = (() => {
   function cardByNo(no) { return CFG().cleaners.find(c => c.card_no === no); }
   function currentShift(ms) {
     const key = dayKey(ms);
-    return S.shifts.filter(s => s.date === key).find(s => ms >= dayStart(key) + hm(s.start) - 30 * M && ms < dayStart(key) + hm(s.end) + 30 * M) || null;
+    return S.shifts.filter(s => s.date === key).find(s => ms >= dayStart(key) + hm(s.start) && ms < dayStart(key) + hm(s.end)) || null;
   }
   // 最後一班關閉回報後、隔天開放前
   function afterCloseReport(ms) {
