@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v24';
+  const STORE_KEY = 'ssams-demo-v25';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -559,10 +559,8 @@ const Engine = (() => {
     if (!c || c.status !== '啟用') return { ok: false, msg: '無效卡片' };
     const sh = currentShift(S.sim.now);
     if (!sh) return { ok: false, msg: '非班別時段' };
-    // 只限本班已簽到、尚未簽退的清潔人員
-    const mine = S.taps.filter(t => t.shift_id === sh.shift_id && t.card_no === cardNo);
-    if (!mine.some(t => t.type === '簽到')) return { ok: false, msg: '本班未簽到，無法回報' };
-    if (mine.some(t => t.type === '簽退')) return { ok: false, msg: '已簽退，無法回報' };
+    // 只限本班排班的清潔人員，班別時段內簽到前後皆可回報
+    if (sh.cleaner && sh.cleaner !== c.name) return { ok: false, msg: '非本班排班人員' };
     S.taps.push({ time: S.sim.now, card_no: cardNo, name: c.name, type: '異常回報', shift_id: sh.shift_id, incident_type: type });
     addIncident({ source: '人工回報', type, desc: '清潔人員現場回報', reporter: c.name, reporter_card: cardNo });
     S.sync.pending++; save();
