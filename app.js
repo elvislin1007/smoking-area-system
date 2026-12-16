@@ -488,7 +488,7 @@
       if (ui.reportStep === 'type') { toast('請先選擇異常類型', 'warn'); return; }
       if (ui.reportStep) { const r = E.reportIncident(b.dataset.card, ui.reportStep); ui.reportStep = null; setMsg(r.msg); if (!r.ok) toast(r.msg, 'warn'); renderShell(); return; }
       const r = E.tap(b.dataset.card);
-      if (r.action === 'count') { ui.pending = { card: b.dataset.card, type: r.type, shift: r.shift, cleaner: r.cleaner, num: '' }; ui.kioskMsg = '請輸入區內人數'; renderPage(); }
+      if (r.action === 'count') { ui.pending = { card: b.dataset.card, type: r.type, shift: r.shift, cleaner: r.cleaner, num: '' }; ui.kioskMsg = r.type === '簽到' ? '請輸入區內人數（含自己）' : '請輸入區內人數（不含自己）'; renderPage(); }
       else { setMsg(r.msg); if (!r.ok) toast(r.msg, 'warn'); renderShell(); }
     }));
     el.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => {
@@ -498,7 +498,7 @@
       if (k === 'ok') {
         if (p.num === '' || p.num == null) { toast('請先輸入區內人數', 'warn'); return; }
         const n = Number(p.num);
-        if (n < 1) { toast('人數至少為 1', 'warn'); return; }
+        if (p.type === '簽到' && n < 1) { toast('簽到人數含自己，至少為 1', 'warn'); return; }
         if (n > S.settings.nmax + 10) { toast('人數過大', 'warn'); return; }
         E.confirmTap(p.card, p.type, p.shift.shift_id, n);
         ui.kioskMsg = `${p.type}完成`;

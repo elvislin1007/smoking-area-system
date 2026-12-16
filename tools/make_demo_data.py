@@ -108,10 +108,10 @@ for d in range(DAYS):
 def occupancy_at(ts):
     return sum(1 for a, b, _ in truth_people if a <= ts < b)
 
-# 清潔人員點數（含自己）、關閉回報結果
+# 清潔人員點數：簽到含自己，簽退不含自己（自己已離開）；關閉回報結果
 for tp in taps:
     if tp['type'] in ('簽到', '簽退'):
-        ts = tp['time'] + timedelta(seconds=5) if tp['type'] == '簽到' else tp['time'] - timedelta(seconds=5)
+        ts = tp['time'] + timedelta(seconds=5)
         n = occupancy_at(ts)
         tp['counted_n'] = n
     elif tp['type'] == '關閉回報':
@@ -237,7 +237,7 @@ notes = [
     [''],
     ['期間', f"{data['period'][0]} ～ {data['period'][1]}（共 {DAYS} 天），12/10 下午因颱風臨時封閉"],
     ['人流事件', '只含感測器「測到」的事件；進入約 95% 被測到、離開約 70% 被測到，用來展示人流校正'],
-    ['清潔點數', '清潔人員簽到、簽退時輸入的區內人數（含自己）'],
+    ['清潔點數', '清潔人員輸入的區內人數：簽到含自己，簽退不含自己'],
     ['真實值', '「真實值（僅供驗證）」工作表是模擬時的真實人次，系統不會使用，只用來比對校正效果'],
     ['匯入方式', '系統左側「資料匯入」可匯入本檔；工作表名稱與欄位請勿更改'],
 ]
