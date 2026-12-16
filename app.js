@@ -339,7 +339,11 @@
   // ---------- 門禁與開放時段 ----------
   function access(el) {
     const S = E.S, st = E.liveStatus();
-    const cl = E.closures();
+    const onSite = new Set(((S.deviceConfig || S).schedules || []).filter(x => x.schedule_type === '臨時封閉').map(x => x.schedule_id));
+    const inBack = S.schedules.filter(x => x.schedule_type === '臨時封閉');
+    const gone = ((S.deviceConfig || {}).schedules || []).filter(x => x.schedule_type === '臨時封閉' && !inBack.some(y => y.schedule_id === x.schedule_id));
+    const cl = inBack.map(x => ({ ...x, sync: onSite.has(x.schedule_id) ? '已寫入現場' : '待同步寫入' })).concat(gone.map(x => ({ ...x, sync: '待同步移除', removed: true })))
+      .map(x => ({ ...x, s: E.parse(x.start), e: E.parse(x.end) })).sort((a, b) => b.s - a.s);
     const locks = S.lockEvents.filter(e => e.time <= S.sim.now).slice().sort((a, b) => b.time - a.time);
     el.innerHTML = `
       <div class="grid g3" style="margin-bottom:16px">
@@ -351,20 +355,20 @@
           <div class="toolbar"><div class="field"><label>開始</label>${timeSelect('openT', S.settings.open)}</div><div class="field"><label>結束</label>${timeSelect('closeT', S.settings.close)}</div></div>
           <button class="btn primary" id="saveHours" ${user.role !== '管理人員' ? 'disabled' : ''}>儲存開放時段</button>
         </div>
-        <div class="card"><h3>新增臨時封閉</h3>
+        <div class="card"><h3>新增預排封閉</h3>
           <div class="grid" style="gap:8px"><div class="field"><label>開始</label><div class="toolbar" style="margin:0">${dateSelect('cSd')}${timeSelect('cSt', '14:00')}</div></div><div class="field"><label>結束</label><div class="toolbar" style="margin:0">${dateSelect('cEd', E.dayKey(E.S.sim.now + E.DAY))}${timeSelect('cEt', '08:00')}</div></div><div class="field"><label>原因</label><input type="text" id="cN"></div></div>
-          <button class="btn primary" style="margin-top:10px" id="addClo" ${user.role !== '管理人員' ? 'disabled' : ''}>新增封閉時段</button>
+          <button class="btn primary" style="margin-top:10px" id="addClo" ${user.role !== '管理人員' ? 'disabled' : ''}>新增預排封閉</button>
         </div>
       </div>
       <div class="grid g2">
-        <div class="card"><h3>臨時封閉清單</h3>
-          <div class="table-wrap"><table><thead><tr><th>開始</th><th>結束</th><th>原因</th><th></th></tr></thead><tbody>
-            ${cl.map(c => `<tr><td>${E.fmt(c.s)}</td><td>${E.fmt(c.e)}</td><td>${esc(c.note)}</td><td>${user.role === '管理人員' ? `<button class="btn sm danger" data-delclo="${esc(c.schedule_id)}">移除</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">沒有臨時封閉</td></tr>'}
+        <div class="card"><h3>預排封閉</h3>
+          <div class="table-wrap"><table><thead><tr><th>開始</th><th>結束</th><th>原因</th><th>現場</th><th></th></tr></thead><tbody>
+            ${cl.map(c => `<tr><td>${E.fmt(c.s)}</td><td>${E.fmt(c.e)}</td><td>${esc(c.note)}</td><td>${tag(c.sync, c.sync === '已寫入現場' ? 'ok' : 'warn')}</td><td>${user.role === '管理人員' && !c.removed ? `<button class="btn sm danger" data-delclo="${esc(c.schedule_id)}">移除</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">沒有預排封閉</td></tr>'}
           </tbody></table></div>
         </div>
         <div class="card"><h3>門鎖紀錄</h3>
           <div class="table-wrap scroll-y"><table><thead><tr><th>時間</th><th>事件</th><th>卡號</th><th>備註</th></tr></thead><tbody>
-            ${locks.map(e => `<tr><td>${E.fmt(e.time)}</td><td>${tag(e.type, e.type === '斷電解鎖' ? 'bad' : e.type === '刷卡開門' ? 'info' : e.type === '自動上鎖' ? 'mute' : 'ok')}</td><td>${esc(e.card_no || '—')}</td><td>${esc(e.note || '')}</td></tr>`).join('')}
+            ${locks.map(e => `<tr><td>${E.fmt(e.time)}</td><td>${tag(e.type, e.type === '斷電解鎖' ? 'bad' : e.type === '刷卡開門' ? 'info' : e.type === '自動上鎖' ? 'mute' : e.type === '現場 App 封閉' ? 'warn' : 'ok')}</td><td>${esc(e.card_no || '—')}</td><td>${esc(e.note || '')}</td></tr>`).join('')}
           </tbody></table></div>
         </div>
       </div>`;
@@ -372,8 +376,8 @@
     $('#addClo').addEventListener('click', () => {
       const s = $('#cSd').value + ' ' + $('#cSt').value, e = $('#cEd').value + ' ' + $('#cEt').value;
       if (E.parse(e) <= E.parse(s)) { toast('結束時間必須晚於開始時間', 'warn'); return; }
-      S.schedules.push({ schedule_id: 'S' + String(S.schedules.length + 1).padStart(3, '0'), schedule_type: '臨時封閉', start: s, end: e, note: $('#cN').value || '臨時封閉', set_by: user.name });
-      E.clearCache(); E.save(); toast('已新增臨時封閉'); renderShell();
+      S.schedules.push({ schedule_id: 'S' + String(Math.max(0, ...S.schedules.concat((S.deviceConfig || {}).schedules || []).map(x => +String(x.schedule_id).replace(/\D/g, '') || 0)) + 1).padStart(3, '0'), schedule_type: '臨時封閉', start: s, end: e, note: $('#cN').value || '臨時封閉', set_by: user.name });
+      E.clearCache(); E.save(); toast('已新增預排封閉'); renderShell();
     });
     el.querySelectorAll('[data-delclo]').forEach(b => b.addEventListener('click', () => { E.S.schedules = E.S.schedules.filter(x => x.schedule_id !== b.dataset.delclo); E.clearCache(); E.save(); renderShell(); }));
   }
@@ -476,6 +480,12 @@
               <button class="btn ${S.sim.sensor === '斷線' ? 'primary' : 'danger'}" id="sen">${S.sim.sensor === '斷線' ? '人流感測器恢復連線' : '人流感測器斷線'}</button>
             </div>
           </div>
+          <div class="card"><h3>手機 App（現場連線）</h3>
+            <div class="toolbar">
+              <button class="btn ${E.appClosed(S.sim.now) ? 'primary' : 'danger'}" id="appClo">${E.appClosed(S.sim.now) ? '恢復開放' : '立即封閉'}</button>
+              <button class="btn" id="appSync">同步</button>
+            </div>
+          </div>
         </div>
       </div>`;
     const setMsg = m => { ui.kioskMsg = m; const k = $('#kmsg'); if (k) k.textContent = m; };
@@ -516,6 +526,8 @@
     $('#pwr').addEventListener('click', () => { E.setPower(!S.sim.power); ui.pending = null; ui.closeMode = false; ui.reportStep = null; ui.kioskMsg = '請感應卡片'; renderShell(); });
     $('#bat').addEventListener('click', () => { E.setBattery(S.sim.battery !== '低'); renderShell(); });
     $('#sen').addEventListener('click', () => { E.setSensor(S.sim.sensor === '斷線'); renderShell(); });
+    $('#appClo').addEventListener('click', () => { const r = E.appClose(!E.appClosed(S.sim.now), user.name); if (r.msg) toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
+    $('#appSync').addEventListener('click', () => { const r = E.sync(); toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
   }
 
   // ---------- 資料匯入匯出 ----------
@@ -526,7 +538,9 @@
       <div class="grid g2">
         <div class="card"><h3>現場資料同步</h3>
           <div class="row"><span>最後同步</span><span>${E.fmt(S.sync.last)}</span></div>
-          <div class="row"><span>設定</span><span>${E.configPending() ? '有變更，下次同步時帶到現場' : '現場已是最新'}</span></div>
+          <div class="row"><span>上傳</span><span>門鎖、清潔、人流、異常紀錄</span></div>
+          <div class="row"><span>寫入現場</span><span>開放時段、預排封閉、感應卡名單、容量上限</span></div>
+          <div class="row"><span>現場設定</span><span>${E.configPending() ? '有變更，待下次同步' : '已是最新'}</span></div>
           <div class="row"><span>缺漏區間</span><span>${gaps.map(g => E.fmt(g.s) + ' ～ ' + (g.e ? (E.dayKey(g.e) === E.dayKey(g.s) ? E.fmt(g.e).slice(11) : E.fmt(g.e)) : '同步時尚未恢復') + '（' + g.label + '）').join('<br>') || '無'}</span></div>
           <button class="btn primary" style="margin-top:12px" id="syncBtn">手機 App 連線同步</button>
         </div>

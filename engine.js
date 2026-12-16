@@ -33,7 +33,7 @@ const Engine = (() => {
   let VIEW = false, REAL = null;
   const clone = x => JSON.parse(JSON.stringify(x));
   const configOf = st => ({ settings: clone(st.settings), schedules: clone(st.schedules), cleaners: clone(st.cleaners) });
-  function CFG() { return (VIEW || !S.deviceConfig) ? S : S.deviceConfig; }
+  function CFG() { return S.deviceConfig || S; }
   function configPending() { return JSON.stringify(configOf(S)) !== JSON.stringify(S.deviceConfig || configOf(S)); }
   // 以「最後同步」為準的後台資料
   function withView(fn) {
@@ -152,7 +152,14 @@ const Engine = (() => {
   }
   function inClosure(ms) { return closures().find(c => ms >= c.s && ms < c.e) || null; }
 
+  // 現場 App 封閉：人員到現場以手機 App 直接關閉，直到在現場恢復
+  function appClosed(ms) {
+    let last = null;
+    for (const e of S.lockEvents) if ((e.type === '現場 App 封閉' || e.type === '現場 App 恢復') && e.time <= ms && (!last || e.time >= last.time)) last = e;
+    return !!last && last.type === '現場 App 封閉';
+  }
   function siteStatus(ms) {
+    if (appClosed(ms)) return { state: 'closed', reason: '現場 App 封閉', rule: 'R4' };
     const closure = inClosure(ms);
     if (closure) return { state: 'closed', reason: '臨時封閉：' + (closure.note || ''), rule: 'R4' };
     if (!inOpenHours(ms)) return { state: 'closed', reason: '非開放時段', rule: 'R3' };
@@ -377,7 +384,8 @@ const Engine = (() => {
       S.lockEvents.push({ time: co, type: '自動上鎖', card_no: '', note: '刷卡開門結束' });
     // 依時段自動上鎖、解鎖
     for (let t = Math.ceil(a / (5 * M)) * 5 * M; t <= b; t += 5 * M) {
-      const prev = siteStatus(t - 5 * M).state, cur = siteStatus(t).state;
+      const p = siteStatus(t - 5 * M), c = siteStatus(t), prev = p.state, cur = c.state;
+      if (p.reason === '現場 App 封閉' || c.reason === '現場 App 封閉') continue; // 已由現場 App 事件記錄
       if (prev !== cur) S.lockEvents.push({ time: t, type: cur === 'closed' ? '自動上鎖' : '自動解鎖', card_no: '', note: siteStatus(t).reason });
     }
   }
@@ -459,6 +467,13 @@ const Engine = (() => {
     S.events.sort((a, b) => a[0] - b[0]);
     S.sync.pending += n; clearCache(); save();
     return { actual: n, detected };
+  }
+  function appClose(on, by) {
+    if (!S.sim.power) return { ok: false, msg: '現場斷電，無法連線' };
+    if (appClosed(S.sim.now) === on) return { ok: false, msg: '' };
+    S.lockEvents.push({ time: S.sim.now, type: on ? '現場 App 封閉' : '現場 App 恢復', card_no: '', note: by || '' });
+    clearCache(); save();
+    return { ok: true, msg: on ? '已封閉' : '已恢復' };
   }
   function setPower(on) {
     const now = S.sim.now;
@@ -561,6 +576,6 @@ const Engine = (() => {
   return {
     get S() { return S; }, load, save, reset, parse, fmt, fmtTime, dayKey, dayStart, hm, H, M, DAY,
     liveStatus, siteStatus, occupancyNow, rates, correctionsFor, hourly, fullStats, attendance, eventsBetween, dayKeys,
-    withView, configPending, setNow, tap, confirmTap, closingReport, flow, setPower, setBattery, setSensor, reportIncident, gaps, afterCloseReport, addIncident, sync, importWorkbook, clearCache, closures, inOpenHours,
+    withView, configPending, appClose, appClosed, setNow, tap, confirmTap, closingReport, flow, setPower, setBattery, setSensor, reportIncident, gaps, afterCloseReport, addIncident, sync, importWorkbook, clearCache, closures, inOpenHours,
   };
 })();
