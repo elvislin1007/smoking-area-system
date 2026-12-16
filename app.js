@@ -473,16 +473,14 @@
             ${E.attendance().filter(a => a.shift.date === day).map(a => `<tr><td>${a.shift.start}–${a.shift.end}${a.shift.is_last ? ' ' + tag('最後一班', 'info') : ''}</td><td>${esc(a.shift.cleaner || a.name)}</td><td>${tag(a.status, a.kind)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">今日沒有班別</td></tr>'}
             </tbody></table></div>
           </div>` : ''}
-          <div class="card"><h3>設備</h3>
-            <div class="toolbar">
-              <button class="btn ${S.sim.power ? 'danger' : 'primary'}" id="pwr">${S.sim.power ? '斷電' : '恢復供電'}</button>
-              <button class="btn ${S.sim.battery === '低' ? 'primary' : 'danger'}" id="bat">${S.sim.battery === '低' ? '更換讀卡機電池' : '讀卡機電量不足'}</button>
-              <button class="btn ${S.sim.sensor === '斷線' ? 'primary' : 'danger'}" id="sen">${S.sim.sensor === '斷線' ? '人流感測器恢復連線' : '人流感測器斷線'}</button>
-            </div>
+          <div class="card"><h3>模擬設備狀況</h3>
+            <div class="row"><span>供電</span><span>${S.sim.power ? tag('正常', 'ok') : tag('斷電', 'bad')} <button class="btn sm" id="pwr">${S.sim.power ? '模擬斷電' : '恢復供電'}</button></span></div>
+            <div class="row"><span>讀卡機電池</span><span>${S.sim.battery === '低' ? tag('電量不足', 'warn') : tag('正常', 'ok')} <button class="btn sm" id="bat">${S.sim.battery === '低' ? '更換電池' : '模擬電量不足'}</button></span></div>
+            <div class="row"><span>人流感測器</span><span>${S.sim.sensor === '斷線' ? tag('斷線', 'bad') : tag('正常', 'ok')} <button class="btn sm" id="sen">${S.sim.sensor === '斷線' ? '恢復連線' : '模擬斷線'}</button></span></div>
           </div>
           <div class="card"><h3>手機 App（現場連線）</h3>
-            <div class="toolbar">
-              <button class="btn ${E.appClosed(S.sim.now) ? 'primary' : 'danger'}" id="appClo">${E.appClosed(S.sim.now) ? '恢復開放' : '立即封閉'}</button>
+            <div class="row"><span>現場封閉</span><span>${E.appClosed(S.sim.now) ? tag('已封閉', 'warn') : tag('未封閉', 'ok')} <button class="btn sm" id="appClo">${E.appClosed(S.sim.now) ? '恢復開放' : '立即封閉'}</button></span></div>
+            <div class="toolbar" style="margin-top:10px">
               <button class="btn" id="appSync">同步</button>
             </div>
           </div>
