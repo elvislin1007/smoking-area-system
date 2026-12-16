@@ -443,16 +443,18 @@
             <div class="sign ${st.state}">${stateText(st.state)}</div>
             <div class="lock-line"><span>門鎖：${esc(st.lock.text)}</span><span>內側：隨時可開</span></div>
             <div class="msg" id="kmsg">${esc(ui.kioskMsg)}</div>
-          </div>
-          <div class="reader">
+            <div class="touch">
             ${p ? `<div style="font-size:13px;color:#cfe0da">${esc(p.cleaner.name)} ${esc(p.type)}．區內人數　<b style="font-size:20px;color:#fff">${esc(p.num || '')}</b></div>
               <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(k => `<button data-k="${k}">${k}</button>`).join('')}</div>
               <div class="sub-actions"><button data-k="back">倒退</button><button data-k="ok" style="border-color:#6fd1a8;color:#fff">確認送出</button><button data-k="cancel">取消</button></div>`
-            : `<div style="font-size:12px;color:#8fa6a0">感應卡</div>
-              <div class="cards">${S.cleaners.map(c => `<button class="nfc-card" data-card="${esc(c.card_no)}">${admin ? esc(c.name) : '感應卡'}<small>${esc(c.card_no)}${c.status !== '啟用' ? '．停用' : ''}</small></button>`).join('')}</div>
-              ${ui.reportStep === 'type'
+            : ui.reportStep === 'type'
                 ? `<div class="sub-actions">${['門扇', '菸桶', '環境髒亂', '其他'].map(t => `<button data-it="${t}">${t}</button>`).join('')}<button data-it="">取消</button></div>`
-                : `<div class="sub-actions"><button id="kClose" ${ui.closeMode ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.closeMode ? '取消關閉回報' : '最後一班：關閉回報'}</button><button id="kInc" ${ui.reportStep ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.reportStep ? '取消回報異常' : '回報異常'}</button></div>`}`}
+                : `<div class="sub-actions"><button id="kClose" ${ui.closeMode ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.closeMode ? '取消關閉回報' : '最後一班：關閉回報'}</button><button id="kInc" ${ui.reportStep ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.reportStep ? '取消回報異常' : '回報異常'}</button></div>`}
+            </div>
+          </div>
+          <div class="reader">
+            <div style="font-size:12px;color:#8fa6a0">感應卡</div>
+            <div class="cards">${S.cleaners.map(c => `<button class="nfc-card" data-card="${esc(c.card_no)}" ${p ? 'disabled' : ''}>${admin ? esc(c.name) : '感應卡'}<small>${esc(c.card_no)}${c.status !== '啟用' ? '．停用' : ''}</small></button>`).join('')}</div>
           </div>`}
         </div>
         <div class="grid" style="align-content:start">

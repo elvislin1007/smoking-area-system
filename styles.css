@@ -215,3 +215,5 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .clock-quick .btn { padding: 4px 10px; font-size: 13px; }
 .kiosk.off .screen { min-height: 230px; background: #050807; border-color: #111816; }
 .kiosk.off .reader { min-height: 150px; }
+.kiosk .screen .touch { margin-top: 14px; display: grid; gap: 8px; }
+.nfc-card:disabled { opacity: .4; cursor: default; }
