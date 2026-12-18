@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v28';
+  const STORE_KEY = 'ssams-demo-v29';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -88,16 +88,13 @@ const Engine = (() => {
       sync: { last: parse(D.sync.last_sync), pending: 0, device: D.sync.device },
       accessLog: [],
       notes: [],
-      sim: { now: parse(DEMO_START), power: true, battery: (D.device && D.device.battery) || '正常', sensor: (D.device && D.device.sensor) || '正常', cardOpenUntil: 0, seed: 7, simulatedUntil: parse('2026-12-15 08:00:00') },
+      sim: { now: parse(DEMO_START), power: true, battery: (D.device && D.device.battery) || '正常', sensor: (D.device && D.device.sensor) || '正常', cardOpenUntil: 0, seed: 7 },
     };
     // 今日（12/15）班別
     const today = '2026-12-15';
     if (isDemo && !st.shifts.some(s => s.date === today)) {
       st.shifts.push({ shift_id: 'SH151', date: today, start: '10:00', end: '12:00', cleaner: '陳志明' });
       st.shifts.push({ shift_id: 'SH152', date: today, start: '22:00', end: '24:00', cleaner: '林淑芬' });
-      // 現場設備今日自己產生的門鎖事件（尚未同步，後台看不到）
-      st.lockEvents.push({ time: parse(today + ' 00:00:00'), type: '自動上鎖', card_no: '', note: '非開放時段' });
-      st.lockEvents.push({ time: parse(today + ' 08:00:00'), type: '自動解鎖', card_no: '', note: '開放時段' });
     }
     return st;
   }
@@ -112,7 +109,6 @@ const Engine = (() => {
     S = fromDemo(window.DEMO_DATA);
     S.deviceConfig = configOf(S);
     ensurePhone(S);
-    simulateBackground(S.sim.now);
     save();
     return S;
   }
@@ -125,39 +121,9 @@ const Engine = (() => {
     t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
-  const RATE = { 8: 18, 9: 22, 10: 26, 11: 32, 12: 52, 13: 46, 14: 28, 15: 26, 16: 30, 17: 40, 18: 55, 19: 44, 20: 34, 21: 28, 22: 22, 23: 14 };
   function sensorOk() { return S.sim.power && S.sim.sensor !== '斷線'; }
-  // 背景人流只用來補齊 Demo 開場前的歷史；開場時間之後的人流只來自手動輸入
+  // 今日（Demo 開場 12/15 11:10）沒有任何預先產生的資料：人流、門鎖、感應都只來自手動操作
   const DEMO_START = '2026-12-15 11:10:00';
-  function simulateBackground(until) {
-    const cap = parse(DEMO_START);
-    if (until > cap) until = cap;
-    let t = S.sim.simulatedUntil;
-    if (until <= t) return;
-    S.sim.pendingExits = S.sim.pendingExits || [];
-    while (true) {
-      const st = siteStatus(t);
-      const hr = new Date(t).getHours();
-      const rate = (st.state === 'closed') ? 0 : (RATE[hr] || 0);
-      const gap = rate > 0 ? -Math.log(1 - rnd()) / (rate / 60) * M : 10 * M;
-      t += gap;
-      if (t > until) break;
-      if (rate > 0 && siteStatus(t).state !== 'closed' && t <= cap - 15 * M) { // 開場前 15 分鐘起不再有人進入，開場時區內 0 人
-        const stay = Math.max(2, 6 + (rnd() - 0.5) * 6) * M;
-        if (rnd() < 0.95 && sensorOk()) S.events.push([Math.round(t), 1]);
-        S.sim.pendingExits.push(Math.round(t + stay));
-      }
-    }
-    // 離開事件（出口有漏算）
-    const keep = [];
-    for (const x of S.sim.pendingExits) {
-      if (x <= until) { if (rnd() < EXIT_P && sensorOk()) S.events.push([x, 0]); }
-      else keep.push(x);
-    }
-    S.sim.pendingExits = until >= cap ? [] : keep;
-    S.events.sort((a, b) => a[0] - b[0]);
-    S.sim.simulatedUntil = until;
-  }
 
   // ---------- 開放時段與現場狀態 ----------
   function closures() {
@@ -380,7 +346,6 @@ const Engine = (() => {
       else if (S.sim.now < s) { status = '尚未開始'; kind = 'mute'; }
       else if (syncAt < S.sim.now && syncAt < e) { status = '尚未同步'; kind = 'mute'; }
       else if (inT && !outT) { status = future ? '清潔中' : '未簽退'; kind = future ? 'info' : 'warn'; }
-      else if (!inT && outT) { status = '未簽到'; kind = 'warn'; }
       else { status = S.sim.now < s ? '尚未開始' : (future ? '待到班' : '未到班'); kind = S.sim.now < s || future ? 'mute' : 'bad'; }
       const note = (S.notes || []).find(n => n.target === sh.shift_id);
       rows.push({ shift: sh, name: (inT || outT || {}).name || sh.cleaner || '—', inT, outT, status, kind, start: s, end: e,
@@ -394,7 +359,7 @@ const Engine = (() => {
     const before = S.sim.now;
     if (ms < before) rewind(ms);
     S.sim.now = ms;
-    if (ms > before) { autoLockEvents(before, ms); simulateBackground(ms); }
+    if (ms > before) autoLockEvents(before, ms);
     clearCache(); save();
   }
   // 時間往回調：撤回該時間之後產生的紀錄
@@ -415,9 +380,7 @@ const Engine = (() => {
       }
       Object.assign(i, { status, assignee });
     }
-    S.sim.pendingExits = [];
     Object.assign(S.sim, deviceStateAt(S, t));
-    S.sim.simulatedUntil = Math.min(S.sim.simulatedUntil, t);
     S.sync.last = Math.min(S.sync.last, t);
     ensurePhone(S); S.phone.readAt = Math.min(S.phone.readAt, t);
   }

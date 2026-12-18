@@ -50,17 +50,14 @@
   function logAccess(target) { E.S.accessLog.push({ time: E.S.sim.now, user: user.account, target }); E.save(); }
   function tag(text, kind) { return `<span class="tag ${kind}">${esc(text)}</span>`; }
   function destroyCharts() { for (const k in charts) { charts[k].destroy(); delete charts[k]; } }
-  // 後台不呈現今日資料：今日的紀錄不完整（只到最後同步），一律只看到昨天為止
-  function todayStart() { return E.dayStart(E.dayKey(E.S.sim.now)); }
-  function pastDays() { const t = E.dayKey(E.S.sim.now); return E.dayKeys().filter(k => k < t); }
   function reportDay() {
-    const keys = pastDays();
-    if (!ui.reportDay || !keys.includes(ui.reportDay)) ui.reportDay = keys[keys.length - 1];
+    const keys = E.dayKeys();
+    if (!ui.reportDay || !keys.includes(ui.reportDay)) ui.reportDay = E.dayKey(E.S.sim.now);
     return ui.reportDay;
   }
   function uptoFor(day) { return day === E.dayKey(E.S.sim.now) ? E.S.sim.now : null; }
   function dayOptions(sel) {
-    return pastDays().slice().reverse().map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k}</option>`).join('');
+    return E.dayKeys().slice().reverse().map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k}${k === E.dayKey(E.S.sim.now) ? '（今日）' : ''}</option>`).join('');
   }
   const pad2 = n => String(n).padStart(2, '0');
   function timeSelect(id, val) {
@@ -75,8 +72,7 @@
   }
   function stateText(s) { return { open: '開放中', full: '已滿，請稍候', closed: '已關閉，請勿進入' }[s]; }
   // 後台只算得到已同步的異常
-  function pastIncidents() { return E.S.incidents.filter(i => i.time < todayStart()); }
-  function openIncidents() { return E.withView(() => pastIncidents().filter(i => i.status !== '已完成').length); }
+  function openIncidents() { return E.withView(() => E.S.incidents.filter(i => i.status !== '已完成').length); }
 
   // ---------- 登入 ----------
   function renderLogin() {
@@ -203,11 +199,12 @@
   function overview(el) {
     const S = E.S, now = S.sim.now, day = E.dayKey(now);
     const st = E.liveStatus();
+    // 總覽固定呈現近一週（不含今日）：今日資料只到最後同步，不完整
     const week = [];
     for (let i = 7; i >= 1; i--) {
       const k = E.dayKey(E.dayStart(day) - i * E.DAY + 12 * E.H);
-      const c = E.hourly(k, null).reduce((s, h) => s + h.cIn, 0);
-      week.push({ k, c, full: E.fullStats(k, null) });
+      const hh = E.hourly(k, null);
+      week.push({ k, c: hh.reduce((s, h) => s + h.cIn, 0), o: hh.reduce((s, h) => s + h.cOut, 0), full: E.fullStats(k, null) });
     }
     const wIn = week.reduce((s, w) => s + w.c, 0);
     const wFull = week.reduce((s, w) => s + w.full.count, 0), wMin = week.reduce((s, w) => s + w.full.minutes, 0);
@@ -216,6 +213,7 @@
     const att = E.attendance().filter(a => wKeys.has(a.shift.date));
     const attOk = att.filter(a => a.kind === 'ok').length;
     const attBad = {}; att.filter(a => a.kind !== 'ok').forEach(a => attBad[a.status] = (attBad[a.status] || 0) + 1);
+    const wInc = S.incidents.filter(i => wKeys.has(E.dayKey(i.time)));
     el.innerHTML = `
       <div class="grid" style="grid-template-columns:auto 1fr;margin-bottom:16px;align-items:start">
         <div class="card"><div class="light ${st.state}">${st.state === 'closed' ? '已關閉' : '開放中'}</div></div>
@@ -228,13 +226,15 @@
         <div class="card kpi"><div class="label"><span class="dot" style="background:var(--brand)"></span>近一週進入人次</div><div class="value">${n0(wIn)}</div><div class="foot">日平均 ${n0(wIn / 7)}．最多 ${wPeak.k.slice(5)}</div></div>
         <div class="card kpi"><div class="label"><span class="dot" style="background:var(--warn)"></span>近一週「已滿」</div><div class="value">${wFull}<small>次</small></div><div class="foot">累計 ${wMin} 分鐘</div></div>
         ${user.role === '管理人員' ? `<div class="card kpi"><div class="label"><span class="dot" style="background:var(--ok)"></span>近一週清潔出勤</div><div class="value">${attOk}<small>/ ${att.length} 班正常</small></div><div class="foot">${Object.entries(attBad).map(([k, v]) => k + ' ' + v).join('．') || '全部正常'}</div></div>` : ''}
-        <div class="card kpi"><div class="label"><span class="dot" style="background:var(--bad)"></span>異常</div><div class="value">${openIncidents()}<small>件</small></div><div class="foot">待處理 ${pastIncidents().filter(i => i.status === '待處理').length}．處理中 ${pastIncidents().filter(i => i.status === '處理中').length}</div></div>
+        <div class="card kpi"><div class="label"><span class="dot" style="background:var(--bad)"></span>近一週異常</div><div class="value">${wInc.length}<small>件</small></div><div class="foot">待處理 ${wInc.filter(i => i.status === '待處理').length}．處理中 ${wInc.filter(i => i.status === '處理中').length}</div></div>
       </div>
-      <div class="card"><div class="card-head"><h3>近一週每日進入人次</h3></div><div class="chart-box"><canvas id="cTrend"></canvas></div></div>`;
+      <div class="card"><div class="card-head"><h3>近一週每日進出人次</h3></div><div class="chart-box"><canvas id="cTrend"></canvas></div></div>`;
     el.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { page = b.dataset.go; renderShell(); }));
     charts.trend = new Chart($('#cTrend'), {
-      type: 'bar', data: { labels: week.map(w => w.k.slice(5)), datasets: [{ label: '進入人次', data: week.map(w => Math.round(w.c)), backgroundColor: '#2f7a69', borderRadius: 4 }] },
-      options: chartOpts({ legend: false }) });
+      type: 'bar', data: { labels: week.map(w => w.k.slice(5)), datasets: [
+        { label: '進入', data: week.map(w => Math.round(w.c)), backgroundColor: '#2f7a69', borderRadius: 4 },
+        { label: '離開', data: week.map(w => Math.round(w.o)), backgroundColor: '#9cc7bb', borderRadius: 4 }] },
+      options: chartOpts() });
   }
   function chartOpts(o = {}) {
     return { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
@@ -242,7 +242,7 @@
       scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#eef2f0' } } } };
   }
   function recentFeed(n) {
-    const S = E.S, now = todayStart() - 1;
+    const S = E.S, now = E.dayStart(E.dayKey(S.sim.now)) - 1; // 總覽只到昨天
     const items = [];
     if (user.role === '管理人員') S.taps.filter(t => t.time <= now).slice(-12).forEach(t => items.push({ t: t.time, html: `<b>${esc(t.name)}</b> ${esc(t.type)}${t.result ? '（' + esc(t.result) + '）' : ''}${t.incident_type ? '（' + esc(t.incident_type) + '）' : ''}` }));
     S.lockEvents.filter(e => e.time <= now).slice(-8).forEach(e => items.push({ t: e.time, html: `門鎖：${esc(e.type)}${e.note ? '．' + esc(e.note) : ''}` }));
@@ -253,15 +253,14 @@
   // ---------- 清潔出勤 ----------
   function attendance(el) {
     const S = E.S;
-    const today = E.dayKey(S.sim.now);
-    let rows = E.attendance().filter(r => r.shift.date < today);
+    let rows = E.attendance().filter(r => r.start <= S.sim.now + E.DAY);
     const counts = {}; rows.forEach(r => counts[r.status] = (counts[r.status] || 0) + 1);
     if (ui.attFilter !== '全部') rows = rows.filter(r => r.status === ui.attFilter);
     if (ui.attName) rows = rows.filter(r => r.name.includes(ui.attName));
-    const statuses = ['全部', '正常', '未簽退', '未簽到', '未到班', '清潔中'];
+    const statuses = ['全部', '正常', '未簽退', '未到班', '清潔中'];
     el.innerHTML = `
-      <div class="grid g4" style="margin-bottom:16px">
-        ${['正常', '未簽退', '未到班', '未簽到'].map(s => `<div class="card kpi"><div class="label">${s}</div><div class="value">${counts[s] || 0}<small>班</small></div></div>`).join('')}
+      <div class="grid g3" style="margin-bottom:16px">
+        ${['正常', '未簽退', '未到班'].map(s => `<div class="card kpi"><div class="label">${s}</div><div class="value">${counts[s] || 0}<small>班</small></div></div>`).join('')}
       </div>
       <div class="card">
         <div class="toolbar">
@@ -284,7 +283,7 @@
     $('#attName').addEventListener('change', e => { ui.attName = e.target.value.trim(); renderPage(); });
     el.querySelectorAll('[data-note]').forEach(b => b.addEventListener('click', () => noteDrawer(b.dataset.note)));
     $('#attExport').addEventListener('click', () => E.withView(() => logAccess('匯出清潔出勤') || exportSheet('清潔出勤', [['日期', '班別', '清潔人員', '簽到', '簽退', '停留分鐘', '狀態', '補註']].concat(
-      E.attendance().filter(r => r.shift.date < today).map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.minutes ?? '', r.status, r.note ? r.note.reason : ''])))));
+      E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.minutes ?? '', r.status, r.note ? r.note.reason : ''])))));
   }
   function noteDrawer(shiftId) {
     const sh = E.S.shifts.find(s => s.shift_id === shiftId);
@@ -304,7 +303,7 @@
     const sum = f => hrs.reduce((s, h) => s + (h[f] || 0), 0);
     const peak = hrs.reduce((m, h) => h.cIn > m.cIn ? h : m, hrs[0]);
     const full = E.fullStats(day, upto);
-    const daily = pastDays().map(k => { const up = uptoFor(k); const hh = E.hourly(k, up); const f = E.fullStats(k, up); return { k, cin: hh.reduce((s, h) => s + h.cIn, 0), cout: hh.reduce((s, h) => s + h.cOut, 0), full: f.count }; });
+    const daily = E.dayKeys().map(k => { const up = uptoFor(k); const hh = E.hourly(k, up); const f = E.fullStats(k, up); return { k, cin: hh.reduce((s, h) => s + h.cIn, 0), cout: hh.reduce((s, h) => s + h.cOut, 0), full: f.count }; });
     el.innerHTML = `
       <div class="toolbar">
         <div class="field" style="flex-direction:row;align-items:center;gap:8px"><label>日期</label><select id="day">${dayOptions(day)}</select></div>
@@ -313,7 +312,7 @@
       <div class="grid g4" style="margin-bottom:16px">
         <div class="card kpi"><div class="label">進入人次</div><div class="value">${n0(sum('cIn'))}</div></div>
         <div class="card kpi"><div class="label">離開人次</div><div class="value">${n0(sum('cOut'))}</div></div>
-        <div class="card kpi"><div class="label">尖峰時段</div><div class="value">${peak.h}:00</div></div>
+        <div class="card kpi"><div class="label">尖峰時段</div><div class="value">${peak && peak.cIn > 0 ? peak.h + ':00' : '—'}</div></div>
         <div class="card kpi"><div class="label">已滿</div><div class="value">${full.count}<small>次</small></div><div class="foot">累計 ${full.minutes} 分鐘</div></div>
       </div>
       <div class="card" style="margin-bottom:16px">
@@ -345,7 +344,7 @@
     const gone = ((S.deviceConfig || {}).schedules || []).filter(x => x.schedule_type === '臨時封閉' && !inBack.some(y => y.schedule_id === x.schedule_id));
     const cl = inBack.map(x => ({ ...x, sync: onSite.has(x.schedule_id) ? '已寫入現場' : '待同步寫入' })).concat(gone.map(x => ({ ...x, sync: '待同步移除', removed: true })))
       .map(x => ({ ...x, s: E.parse(x.start), e: E.parse(x.end) })).sort((a, b) => b.s - a.s);
-    const locks = S.lockEvents.filter(e => e.time < todayStart()).slice().sort((a, b) => b.time - a.time);
+    const locks = S.lockEvents.filter(e => e.time <= S.sim.now).slice().sort((a, b) => b.time - a.time);
     el.innerHTML = `
       <div class="grid g3" style="margin-bottom:16px">
         <div class="card"><h3>門鎖</h3>
@@ -386,9 +385,9 @@
   // ---------- 異常處理 ----------
   function incidents(el) {
     const S = E.S;
-    let rows = pastIncidents().sort((a, b) => b.time - a.time);
+    let rows = S.incidents.slice().sort((a, b) => b.time - a.time);
     if (ui.incFilter !== '全部') rows = rows.filter(i => i.status === ui.incFilter);
-    const c = s => pastIncidents().filter(i => i.status === s).length;
+    const c = s => S.incidents.filter(i => i.status === s).length;
     const st = E.liveStatus(), pw = S.sim.power;
     const dev = [['讀卡機', pw ? (S.sim.battery === '低' ? '電量不足' : '正常') : '斷電'], ['人流感測器', pw ? (S.sim.sensor === '斷線' ? '斷線' : '正常') : '斷電'], ['現場顯示', pw ? stateText(st.state) : '斷電'], ['外側門鎖', st.lock.text], ['現場控制器', pw ? '正常' : '斷電']];
     el.innerHTML = `
@@ -555,10 +554,10 @@
       </div>
 `;
     $('#exAll').addEventListener('click', () => E.withView(() => {
-      const daily = [['日期', '進入', '離開', '已滿次數', '已滿分鐘']].concat(pastDays().map(k => { const up = uptoFor(k); const h = E.hourly(k, up); const f = E.fullStats(k, up); return [k, Math.round(h.reduce((s, x) => s + x.cIn, 0)), Math.round(h.reduce((s, x) => s + x.cOut, 0)), f.count, f.minutes]; }));
-      const att = [['日期', '班別', '清潔人員', '簽到', '簽退', '狀態']].concat(E.attendance().filter(r => r.shift.date < E.dayKey(S.sim.now)).map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.status]));
-      const inc = [['編號', '時間', '來源', '類型', '說明', '狀態', '處理人員']].concat(pastIncidents().map(i => [i.incident_id, E.fmt(i.time), i.source, i.type, incDesc(i), i.status, i.assignee]));
-      const lk = [['時間', '事件', '卡號', '備註']].concat(S.lockEvents.filter(e => e.time < todayStart()).map(e => [E.fmt(e.time), e.type, e.card_no, e.note || '']));
+      const daily = [['日期', '進入', '離開', '已滿次數', '已滿分鐘']].concat(E.dayKeys().map(k => { const up = uptoFor(k); const h = E.hourly(k, up); const f = E.fullStats(k, up); return [k, Math.round(h.reduce((s, x) => s + x.cIn, 0)), Math.round(h.reduce((s, x) => s + x.cOut, 0)), f.count, f.minutes]; }));
+      const att = [['日期', '班別', '清潔人員', '簽到', '簽退', '狀態']].concat(E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.status]));
+      const inc = [['編號', '時間', '來源', '類型', '說明', '狀態', '處理人員']].concat(S.incidents.map(i => [i.incident_id, E.fmt(i.time), i.source, i.type, incDesc(i), i.status, i.assignee]));
+      const lk = [['時間', '事件', '卡號', '備註']].concat(S.lockEvents.map(e => [E.fmt(e.time), e.type, e.card_no, e.note || '']));
       const sheets = { '每日人流': daily, '異常處理': inc, '門鎖紀錄': lk };
       if (user.role === '管理人員') {
         sheets['清潔出勤'] = att;
