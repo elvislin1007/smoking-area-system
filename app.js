@@ -75,7 +75,8 @@
   }
   function stateText(s) { return { open: '開放中', full: '已滿，請稍候', closed: '已關閉，請勿進入' }[s]; }
   // 後台只算得到已同步的異常
-  function openIncidents() { return E.withView(() => E.S.incidents.filter(i => i.status !== '已完成').length); }
+  function pastIncidents() { return E.S.incidents.filter(i => i.time < todayStart()); }
+  function openIncidents() { return E.withView(() => pastIncidents().filter(i => i.status !== '已完成').length); }
 
   // ---------- 登入 ----------
   function renderLogin() {
@@ -227,7 +228,7 @@
         <div class="card kpi"><div class="label"><span class="dot" style="background:var(--brand)"></span>近一週進入人次</div><div class="value">${n0(wIn)}</div><div class="foot">日平均 ${n0(wIn / 7)}．最多 ${wPeak.k.slice(5)}</div></div>
         <div class="card kpi"><div class="label"><span class="dot" style="background:var(--warn)"></span>近一週「已滿」</div><div class="value">${wFull}<small>次</small></div><div class="foot">累計 ${wMin} 分鐘</div></div>
         ${user.role === '管理人員' ? `<div class="card kpi"><div class="label"><span class="dot" style="background:var(--ok)"></span>近一週清潔出勤</div><div class="value">${attOk}<small>/ ${att.length} 班正常</small></div><div class="foot">${Object.entries(attBad).map(([k, v]) => k + ' ' + v).join('．') || '全部正常'}</div></div>` : ''}
-        <div class="card kpi"><div class="label"><span class="dot" style="background:var(--bad)"></span>異常</div><div class="value">${openIncidents()}<small>件</small></div><div class="foot">待處理 ${S.incidents.filter(i => i.status === '待處理').length}．處理中 ${S.incidents.filter(i => i.status === '處理中').length}</div></div>
+        <div class="card kpi"><div class="label"><span class="dot" style="background:var(--bad)"></span>異常</div><div class="value">${openIncidents()}<small>件</small></div><div class="foot">待處理 ${pastIncidents().filter(i => i.status === '待處理').length}．處理中 ${pastIncidents().filter(i => i.status === '處理中').length}</div></div>
       </div>
       <div class="card"><div class="card-head"><h3>近一週每日進入人次</h3></div><div class="chart-box"><canvas id="cTrend"></canvas></div></div>`;
     el.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { page = b.dataset.go; renderShell(); }));
@@ -385,9 +386,9 @@
   // ---------- 異常處理 ----------
   function incidents(el) {
     const S = E.S;
-    let rows = S.incidents.slice().sort((a, b) => b.time - a.time);
+    let rows = pastIncidents().sort((a, b) => b.time - a.time);
     if (ui.incFilter !== '全部') rows = rows.filter(i => i.status === ui.incFilter);
-    const c = s => S.incidents.filter(i => i.status === s).length;
+    const c = s => pastIncidents().filter(i => i.status === s).length;
     const st = E.liveStatus(), pw = S.sim.power;
     const dev = [['讀卡機', pw ? (S.sim.battery === '低' ? '電量不足' : '正常') : '斷電'], ['人流感測器', pw ? (S.sim.sensor === '斷線' ? '斷線' : '正常') : '斷電'], ['現場顯示', pw ? stateText(st.state) : '斷電'], ['外側門鎖', st.lock.text], ['現場控制器', pw ? '正常' : '斷電']];
     el.innerHTML = `
@@ -556,7 +557,7 @@
     $('#exAll').addEventListener('click', () => E.withView(() => {
       const daily = [['日期', '進入', '離開', '已滿次數', '已滿分鐘']].concat(pastDays().map(k => { const up = uptoFor(k); const h = E.hourly(k, up); const f = E.fullStats(k, up); return [k, Math.round(h.reduce((s, x) => s + x.cIn, 0)), Math.round(h.reduce((s, x) => s + x.cOut, 0)), f.count, f.minutes]; }));
       const att = [['日期', '班別', '清潔人員', '簽到', '簽退', '狀態']].concat(E.attendance().filter(r => r.shift.date < E.dayKey(S.sim.now)).map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.status]));
-      const inc = [['編號', '時間', '來源', '類型', '說明', '狀態', '處理人員']].concat(S.incidents.map(i => [i.incident_id, E.fmt(i.time), i.source, i.type, incDesc(i), i.status, i.assignee]));
+      const inc = [['編號', '時間', '來源', '類型', '說明', '狀態', '處理人員']].concat(pastIncidents().map(i => [i.incident_id, E.fmt(i.time), i.source, i.type, incDesc(i), i.status, i.assignee]));
       const lk = [['時間', '事件', '卡號', '備註']].concat(S.lockEvents.filter(e => e.time < todayStart()).map(e => [E.fmt(e.time), e.type, e.card_no, e.note || '']));
       const sheets = { '每日人流': daily, '異常處理': inc, '門鎖紀錄': lk };
       if (user.role === '管理人員') {
