@@ -199,13 +199,17 @@
   function overview(el) {
     const S = E.S, now = S.sim.now, day = E.dayKey(now);
     const st = E.liveStatus();
-    const hrs = E.hourly(day, now);
-    const rawIn = hrs.reduce((s, h) => s + h.rawIn, 0), cIn = hrs.reduce((s, h) => s + h.cIn, 0);
-    const full = E.fullStats(day, now);
     const att = E.attendance().filter(a => a.shift.date === day);
     const attOk = att.filter(a => a.kind === 'ok').length;
-    const peak = hrs.reduce((m, h) => h.cIn > m.cIn ? h : m, hrs[0]);
-    const trend = E.dayKeys().slice(-8).map(k => { const hh = E.hourly(k, k === day ? now : null); return { k, c: hh.reduce((s, h) => s + h.cIn, 0), r: hh.reduce((s, h) => s + h.rawIn, 0) }; });
+    const week = [];
+    for (let i = 7; i >= 1; i--) {
+      const k = E.dayKey(E.dayStart(day) - i * E.DAY + 12 * E.H);
+      const c = E.hourly(k, null).reduce((s, h) => s + h.cIn, 0);
+      week.push({ k, c, full: E.fullStats(k, null) });
+    }
+    const wIn = week.reduce((s, w) => s + w.c, 0);
+    const wFull = week.reduce((s, w) => s + w.full.count, 0), wMin = week.reduce((s, w) => s + w.full.minutes, 0);
+    const wPeak = week.reduce((m, w) => w.c > m.c ? w : m, week[0]);
     el.innerHTML = `
       <div class="grid" style="grid-template-columns:auto 1fr;margin-bottom:16px;align-items:start">
         <div class="card"><div class="light ${st.state}">${st.state === 'closed' ? '已關閉' : '開放中'}</div></div>
@@ -215,21 +219,15 @@
         </div>
       </div>
       <div class="grid g4" style="margin-bottom:16px">
-        <div class="card kpi"><div class="label"><span class="dot" style="background:var(--brand)"></span>今日進入人次</div><div class="value">${n0(cIn)}</div><div class="foot">尖峰 ${peak ? peak.h + ':00' : '—'}</div></div>
-        <div class="card kpi"><div class="label"><span class="dot" style="background:var(--warn)"></span>今日「已滿」</div><div class="value">${full.count}<small>次</small></div><div class="foot">累計 ${full.minutes} 分鐘</div></div>
+        <div class="card kpi"><div class="label"><span class="dot" style="background:var(--brand)"></span>近一週進入人次</div><div class="value">${n0(wIn)}</div><div class="foot">日平均 ${n0(wIn / 7)}．最多 ${wPeak.k.slice(5)}</div></div>
+        <div class="card kpi"><div class="label"><span class="dot" style="background:var(--warn)"></span>近一週「已滿」</div><div class="value">${wFull}<small>次</small></div><div class="foot">累計 ${wMin} 分鐘</div></div>
         ${user.role === '管理人員' ? `<div class="card kpi"><div class="label"><span class="dot" style="background:var(--ok)"></span>今日清潔出勤</div><div class="value">${attOk}<small>/ ${att.length} 班</small></div><div class="foot">${att.map(a => a.shift.start + ' ' + a.status).join('．') || '—'}</div></div>` : ''}
         <div class="card kpi"><div class="label"><span class="dot" style="background:var(--bad)"></span>異常</div><div class="value">${openIncidents()}<small>件</small></div><div class="foot">待處理 ${S.incidents.filter(i => i.status === '待處理').length}．處理中 ${S.incidents.filter(i => i.status === '處理中').length}</div></div>
       </div>
-      <div class="grid g-2-1">
-        <div class="card"><div class="card-head"><h3>今日各時段進入人次</h3></div><div class="chart-box"><canvas id="cToday"></canvas></div></div>
-        <div class="card"><div class="card-head"><h3>近 8 日進入人次</h3></div><div class="chart-box"><canvas id="cTrend"></canvas></div></div>
-      </div>`;
+      <div class="card"><div class="card-head"><h3>近一週每日進入人次</h3></div><div class="chart-box"><canvas id="cTrend"></canvas></div></div>`;
     el.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { page = b.dataset.go; renderShell(); }));
-    const labels = hrs.map(h => h.h + ':00');
-    charts.today = new Chart($('#cToday'), {
-      type: 'bar', data: { labels, datasets: [{ label: '進入人次', data: hrs.map(h => Math.round(h.cIn)), backgroundColor: '#2f7a69', borderRadius: 4 }] }, options: chartOpts({ legend: false }) });
     charts.trend = new Chart($('#cTrend'), {
-      type: 'bar', data: { labels: trend.map(t => t.k.slice(5)), datasets: [{ label: '進入人次', data: trend.map(t => Math.round(t.c)), backgroundColor: trend.map(t => t.k === day ? '#e0a03b' : '#9cc7bb'), borderRadius: 4 }] },
+      type: 'bar', data: { labels: week.map(w => w.k.slice(5)), datasets: [{ label: '進入人次', data: week.map(w => Math.round(w.c)), backgroundColor: '#2f7a69', borderRadius: 4 }] },
       options: chartOpts({ legend: false }) });
   }
   function chartOpts(o = {}) {
