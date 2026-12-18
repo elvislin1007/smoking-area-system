@@ -137,7 +137,8 @@ for d in range(DAYS):
     if d == TYPHOON_DAY:
         lock_events.append({'time': day.replace(hour=TYPHOON_FROM), 'type': '自動上鎖', 'card_no': '', 'note': '臨時封閉：颱風陸上警報，提前封閉'})
     else:
-        lock_events.append({'time': day + timedelta(days=1), 'type': '自動上鎖', 'card_no': '', 'note': '非開放時段'})
+        if d < DAYS - 1:  # 12/15 00:00 的上鎖屬於今日，由現場設備在 Demo 開場時自行產生
+            lock_events.append({'time': day + timedelta(days=1), 'type': '自動上鎖', 'card_no': '', 'note': '非開放時段'})
 # 以下事件皆依系統實際會產生的格式記錄
 lock_events.append({'time': START + timedelta(days=6, hours=2, minutes=13), 'type': '斷電解鎖', 'card_no': '', 'note': ''})
 lock_events.append({'time': START + timedelta(days=6, hours=3, minutes=41), 'type': '復電', 'card_no': '', 'note': '斷電 88 分鐘'})
@@ -206,7 +207,7 @@ def ser(rows):
     return out
 
 data = {
-    'generated': fmt(datetime(2026, 12, 15, 9, 0)),
+    'generated': fmt(datetime(2026, 12, 14, 23, 50)),
     'period': [START.strftime('%Y-%m-%d'), (START + timedelta(days=DAYS - 1)).strftime('%Y-%m-%d')],
     'settings': settings,
     'cleaners': cleaners,
@@ -219,7 +220,7 @@ data = {
     'device_events': ser(device_events),
     'schedules': schedules,
     'truth_hourly': {k: [v['in'], v['out']] for k, v in sorted(truth_hourly.items())},
-    'sync': {'last_sync': '2026-12-15 08:30:00', 'device': '現場控制器 CTRL-01', 'pending': 0},
+    'sync': {'last_sync': '2026-12-14 23:50:00', 'device': '現場控制器 CTRL-01', 'pending': 0},
 }
 with open(os.path.join(OUT, 'demo-data.js'), 'w', encoding='utf-8') as f:
     f.write('// 由 tools/make_demo_data.py 產生的 Demo 資料\nwindow.DEMO_DATA = ')
