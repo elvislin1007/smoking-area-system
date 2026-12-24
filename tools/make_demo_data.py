@@ -7,12 +7,13 @@
 模擬方式：
   先產生「真實」的使用者進出，再依現有感測器的偵測率決定哪些事件被測到：
   進入約 95% 被測到，出來約 70% 被測到（出口常少算）。
-  清潔人員每日兩班，簽到與簽退時輸入當下區內人數（含自己）。
+  清潔人員每日兩班，簽到與簽退時輸入當下區內人數（含自己）；簽退前先回報工作內容。
 """
 import json, random, os, math
 from datetime import datetime, timedelta
 
 random.seed(20261215)
+WR = random.Random(7)  # 工作內容另用一組亂數，不影響其他資料
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', 'data')
 os.makedirs(OUT, exist_ok=True)
@@ -99,7 +100,9 @@ for d in range(DAYS):
         shifts[-1]['cleaner'] = c['name']
         taps.append({'time': arrive, 'card_no': c['card_no'], 'name': c['name'], 'type': '簽到', 'shift_id': sid})
         if not missing_out:
-            taps.append({'time': leave, 'card_no': c['card_no'], 'name': c['name'], 'type': '簽退', 'shift_id': sid})
+            # 簽退前先回報工作內容（可複選）；晚班另外擦玻璃
+            items = ['清理菸桶', '掃地'] + (['拖地'] if WR.random() < 0.4 else []) + (['擦玻璃'] if sno == 2 else []) + (['更換垃圾袋'] if WR.random() < 0.5 else [])
+            taps.append({'time': leave, 'card_no': c['card_no'], 'name': c['name'], 'type': '簽退', 'shift_id': sid, 'work_items': items})
 
 # 真實在場人數函式
 def occupancy_at(ts):
@@ -261,8 +264,8 @@ def sheet(name, header, rows):
 sheet('清潔人員', ['人員編號', '姓名', '感應卡號', '狀態'], [[c['cleaner_id'], c['name'], c['card_no'], c['status']] for c in cleaners])
 sheet('班別', ['班別編號', '日期', '開始', '結束', '排班人員'],
       [[s['shift_id'], s['date'], s['start'], s['end'], s.get('cleaner', '')] for s in shifts])
-sheet('感應紀錄', ['時間', '感應卡號', '姓名', '類型', '班別編號', '點數人數', '異常類型'],
-      [[fmt(t['time']), t['card_no'], t['name'], t['type'], t['shift_id'], t.get('counted_n', ''), t.get('incident_type', '')] for t in taps])
+sheet('感應紀錄', ['時間', '感應卡號', '姓名', '類型', '班別編號', '點數人數', '異常類型', '工作內容'],
+      [[fmt(t['time']), t['card_no'], t['name'], t['type'], t['shift_id'], t.get('counted_n', ''), t.get('incident_type', ''), '、'.join(t.get('work_items', []))] for t in taps])
 sheet('人流事件', ['時間', '方向'], [[fmt(e['time']), e['direction']] for e in events])
 sheet('門鎖紀錄', ['時間', '事件', '感應卡號', '備註'], [[fmt(e['time']), e['type'], e['card_no'], e.get('note', '')] for e in lock_events])
 sheet('異常紀錄', ['編號', '發生時間', '來源', '類型', '說明', '回報人', '狀態', '處理人員'],

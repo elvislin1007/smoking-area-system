@@ -34,7 +34,7 @@
 
   let user = null;
   let page = 'overview';
-  let ui = { reportDay: null, attFilter: '全部', attName: '', incFilter: '全部', pending: null, kioskMsg: '請感應卡片' };
+  let ui = { reportDay: null, attFilter: '全部', attName: '', incFilter: '全部', pending: null, kioskMsg: '請感應卡片', workStep: null, workSel: [], work: null };
 
   // ---------- 共用 ----------
   function toast(msg, kind = '') {
@@ -135,7 +135,7 @@
     $('#clockSet').addEventListener('click', openClock);
     $('#resetAll').addEventListener('click', () => {
       if (!confirm('確定全部重置？所有操作與時間都會回到 Demo 開場狀態。')) return;
-      E.reset(); ui = { reportDay: null, attFilter: '全部', attName: '', incFilter: '全部', pending: null, kioskMsg: '請感應卡片' };
+      E.reset(); ui = { reportDay: null, attFilter: '全部', attName: '', incFilter: '全部', pending: null, kioskMsg: '請感應卡片', workStep: null, workSel: [], work: null };
       page = 'overview'; renderShell(); toast('已全部重置');
     });
     renderPage();
@@ -270,10 +270,11 @@
           <button class="btn" id="attExport">匯出 Excel</button>
         </div>
         <div class="table-wrap scroll-y"><table>
-          <thead><tr><th>日期</th><th>班別</th><th>清潔人員</th><th>簽到</th><th>簽退</th><th class="num">停留</th><th>狀態</th><th>補註</th></tr></thead>
+          <thead><tr><th>日期</th><th>班別</th><th>清潔人員</th><th>簽到</th><th>簽退</th><th>工作內容</th><th class="num">停留</th><th>狀態</th><th>補註</th></tr></thead>
           <tbody>${rows.map(r => `<tr>
             <td>${r.shift.date}</td><td>${r.shift.start}–${r.shift.end}</td><td>${esc(r.name)}</td>
             <td>${r.inT ? E.fmtTime(r.inT.time) : '—'}</td><td>${r.outT ? E.fmtTime(r.outT.time) : '—'}</td>
+            <td>${r.outT && r.outT.work_items ? esc(r.outT.work_items.join('、')) : '—'}</td>
             <td class="num">${r.minutes != null ? r.minutes + ' 分' : '—'}</td>
             <td>${tag(r.status, r.kind)}</td>
             <td>${r.note ? esc(r.note.reason) : `<button class="btn sm" data-note="${r.shift.shift_id}">補註</button>`}</td></tr>`).join('') || `<tr><td colspan="9" class="empty">沒有符合的紀錄</td></tr>`}</tbody>
@@ -282,8 +283,8 @@
     el.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { ui.attFilter = b.dataset.f; renderPage(); }));
     $('#attName').addEventListener('change', e => { ui.attName = e.target.value.trim(); renderPage(); });
     el.querySelectorAll('[data-note]').forEach(b => b.addEventListener('click', () => noteDrawer(b.dataset.note)));
-    $('#attExport').addEventListener('click', () => E.withView(() => logAccess('匯出清潔出勤') || exportSheet('清潔出勤', [['日期', '班別', '清潔人員', '簽到', '簽退', '停留分鐘', '狀態', '補註']].concat(
-      E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.minutes ?? '', r.status, r.note ? r.note.reason : ''])))));
+    $('#attExport').addEventListener('click', () => E.withView(() => logAccess('匯出清潔出勤') || exportSheet('清潔出勤', [['日期', '班別', '清潔人員', '簽到', '簽退', '工作內容', '停留分鐘', '狀態', '補註']].concat(
+      E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.outT && r.outT.work_items ? r.outT.work_items.join('、') : '', r.minutes ?? '', r.status, r.note ? r.note.reason : ''])))));
   }
   function noteDrawer(shiftId) {
     const sh = E.S.shifts.find(s => s.shift_id === shiftId);
@@ -448,12 +449,15 @@
             <div class="lock-line"><span>門鎖：${esc(st.lock.text)}</span><span>內側：隨時可開</span></div>
             <div class="msg" id="kmsg">${esc(ui.kioskMsg)}</div>
             <div class="touch">
-            ${p ? `<div style="font-size:13px;color:#cfe0da">${esc(p.cleaner.name)} ${esc(p.type)}．區內人數　<b style="font-size:20px;color:#fff">${esc(p.num || '')}</b></div>
+            ${p ? `${p.work ? `<div style="font-size:12px;color:#8fa6a0">工作內容：${esc(p.work.join('、'))}</div>` : ''}<div style="font-size:13px;color:#cfe0da">${esc(p.cleaner.name)} ${esc(p.type)}．區內人數　<b style="font-size:20px;color:#fff">${esc(p.num || '')}</b></div>
               <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(k => `<button data-k="${k}">${k}</button>`).join('')}</div>
               <div class="sub-actions"><button data-k="back">倒退</button><button data-k="ok" style="border-color:#6fd1a8;color:#fff">確認送出</button><button data-k="cancel">取消</button></div>`
             : ui.reportStep === 'type'
                 ? `<div class="sub-actions">${E.INCIDENT_TYPES.map(t => `<button data-it="${t}">${t}</button>`).join('')}<button data-it="">取消</button></div>`
-                : `<div class="sub-actions"><button id="kInc" ${ui.reportStep ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.reportStep ? '取消回報異常' : '回報異常'}</button></div>`}
+                : ui.workStep === 'items'
+                ? `<div class="sub-actions">${E.WORK_ITEMS.map(t => `<button data-wi="${t}" ${ui.workSel.includes(t) ? 'style="border-color:#6fd1a8;color:#fff;background:rgba(111,209,168,.18)"' : ''}>${t}</button>`).join('')}</div>
+                  <div class="sub-actions"><button data-wi="__ok" style="border-color:#6fd1a8;color:#fff">確定</button><button data-wi="__cancel">取消</button></div>`
+                : `<div class="sub-actions">${ui.work ? '' : `<button id="kInc" ${ui.reportStep ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.reportStep ? '取消回報異常' : '回報異常'}</button>`}${ui.reportStep ? '' : `<button id="kWork" ${ui.work ? 'style="border-color:#6fd1a8;color:#fff"' : ''}>${ui.work ? '取消回報工作內容' : '回報工作內容'}</button>`}</div>`}
             </div>
           </div>
           <div class="reader">
@@ -493,9 +497,11 @@
     const setMsg = m => { ui.kioskMsg = m; const k = $('#kmsg'); if (k) k.textContent = m; };
     el.querySelectorAll('[data-card]').forEach(b => b.addEventListener('click', () => {
       if (ui.reportStep === 'type') { toast('請先選擇異常類型', 'warn'); return; }
+      if (ui.workStep === 'items') { toast('請先選擇工作內容並按確定', 'warn'); return; }
       if (ui.reportStep) { const r = E.reportIncident(b.dataset.card, ui.reportStep); ui.reportStep = null; setMsg(r.msg); if (!r.ok) toast(r.msg, 'warn'); renderShell(); return; }
-      const r = E.tap(b.dataset.card);
-      if (r.action === 'count') { ui.pending = { card: b.dataset.card, type: r.type, shift: r.shift, cleaner: r.cleaner, num: '' }; ui.kioskMsg = r.type === '簽到' ? '請輸入區內人數（含自己）' : '請輸入區內人數（不含自己）'; renderPage(); }
+      const work = ui.work; ui.work = null;
+      const r = E.tap(b.dataset.card, work);
+      if (r.action === 'count') { ui.pending = { card: b.dataset.card, type: r.type, shift: r.shift, cleaner: r.cleaner, num: '', work }; ui.kioskMsg = r.type === '簽到' ? '請輸入區內人數（含自己）' : '請輸入區內人數（不含自己）'; renderPage(); }
       else { setMsg(r.msg); if (!r.ok) toast(r.msg, 'warn'); renderShell(); }
     }));
     el.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => {
@@ -507,7 +513,7 @@
         const n = Number(p.num);
         if (p.type === '簽到' && n < 1) { toast('簽到人數含自己，至少為 1', 'warn'); return; }
         if (n > S.settings.nmax + 10) { toast('人數過大', 'warn'); return; }
-        E.confirmTap(p.card, p.type, p.shift.shift_id, n);
+        E.confirmTap(p.card, p.type, p.shift.shift_id, n, p.work);
         ui.kioskMsg = `${p.type}完成`;
         ui.pending = null; renderShell(); toast(`${p.type}完成`); return;
       }
@@ -518,11 +524,26 @@
     if (ki) ki.addEventListener('click', () => {
       if (!ui.reportStep && !E.currentShift(S.sim.now)) { ui.kioskMsg = '非班別時段，無法回報異常'; renderPage(); toast('非班別時段，無法回報異常', 'warn'); return; }
       ui.reportStep = ui.reportStep ? null : 'type'; ui.kioskMsg = ui.reportStep ? '請選擇異常類型' : '請感應卡片'; renderPage(); });
+    const kw = $('#kWork');
+    if (kw) kw.addEventListener('click', () => {
+      if (ui.work) { ui.work = null; ui.kioskMsg = '請感應卡片'; renderPage(); return; }
+      if (!E.currentShift(S.sim.now)) { ui.kioskMsg = '非班別時段，無法回報工作內容'; renderPage(); toast('非班別時段，無法回報工作內容', 'warn'); return; }
+      ui.workStep = 'items'; ui.workSel = []; ui.kioskMsg = '請選擇完成的工作內容（可複選）'; renderPage();
+    });
+    el.querySelectorAll('[data-wi]').forEach(b => b.addEventListener('click', () => {
+      const v = b.dataset.wi;
+      if (v === '__cancel') { ui.workStep = null; ui.workSel = []; ui.kioskMsg = '請感應卡片'; renderPage(); return; }
+      if (v === '__ok') {
+        if (!ui.workSel.length) { toast('請至少選擇一項工作內容', 'warn'); return; }
+        ui.work = E.WORK_ITEMS.filter(t => ui.workSel.includes(t)); ui.workStep = null; ui.workSel = []; ui.kioskMsg = '請感應卡片簽退'; renderPage(); return;
+      }
+      ui.workSel = ui.workSel.includes(v) ? ui.workSel.filter(x => x !== v) : ui.workSel.concat(v); renderPage();
+    }));
     el.querySelectorAll('[data-it]').forEach(b => b.addEventListener('click', () => {
       ui.reportStep = b.dataset.it || null; ui.kioskMsg = '請感應卡片'; renderPage();
     }));
     el.querySelectorAll('[data-flow]').forEach(b => b.addEventListener('click', () => { const [d, n] = b.dataset.flow.split(',').map(Number); E.flow(d, n); renderShell(); }));
-    $('#pwr').addEventListener('click', () => { E.setPower(!S.sim.power); ui.pending = null; ui.reportStep = null; ui.kioskMsg = '請感應卡片'; renderShell(); });
+    $('#pwr').addEventListener('click', () => { E.setPower(!S.sim.power); ui.pending = null; ui.reportStep = null; ui.workStep = null; ui.work = null; ui.kioskMsg = '請感應卡片'; renderShell(); });
     $('#bat').addEventListener('click', () => { E.setBattery(S.sim.battery !== '低'); renderShell(); });
     $('#sen').addEventListener('click', () => { E.setSensor(S.sim.sensor === '斷線'); renderShell(); });
     $('#appClo').addEventListener('click', () => { const r = E.appClose(!E.appClosed(S.sim.now), user.name); if (r.msg) toast(r.msg, r.ok ? undefined : 'warn'); renderShell(); });
@@ -555,7 +576,7 @@
 `;
     $('#exAll').addEventListener('click', () => E.withView(() => {
       const daily = [['日期', '進入', '離開', '已滿次數', '已滿分鐘']].concat(E.dayKeys().map(k => { const up = uptoFor(k); const h = E.hourly(k, up); const f = E.fullStats(k, up); return [k, Math.round(h.reduce((s, x) => s + x.cIn, 0)), Math.round(h.reduce((s, x) => s + x.cOut, 0)), f.count, f.minutes]; }));
-      const att = [['日期', '班別', '清潔人員', '簽到', '簽退', '狀態']].concat(E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.status]));
+      const att = [['日期', '班別', '清潔人員', '簽到', '簽退', '工作內容', '狀態']].concat(E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.outT && r.outT.work_items ? r.outT.work_items.join('、') : '', r.status]));
       const inc = [['編號', '時間', '來源', '類型', '說明', '狀態', '處理人員']].concat(S.incidents.map(i => [i.incident_id, E.fmt(i.time), i.source, i.type, incDesc(i), i.status, i.assignee]));
       const lk = [['時間', '事件', '卡號', '備註']].concat(S.lockEvents.map(e => [E.fmt(e.time), e.type, e.card_no, e.note || '']));
       const sheets = { '每日人流': daily, '異常處理': inc, '門鎖紀錄': lk };

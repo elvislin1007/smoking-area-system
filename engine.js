@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v29';
+  const STORE_KEY = 'ssams-demo-v30';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -403,7 +403,7 @@ const Engine = (() => {
   }
 
   // 感應：回傳下一步需要的動作
-  function tap(cardNo) {
+  function tap(cardNo, work) {
     if (!S.sim.power) return { ok: false, msg: '' }; // 斷電時讀卡機無法運作
     const c = cardByNo(cardNo);
     const now = S.sim.now;
@@ -433,11 +433,16 @@ const Engine = (() => {
       S.taps.push({ time: now, card_no: cardNo, name: c.name, type, shift_id: sh.shift_id });
       S.sync.pending++; save(); return { ok: false, msg: '本班已完成簽到與簽退' };
     }
+    // 簽退前須先回報工作內容；回報工作內容後感應，只能用來簽退
+    if (type === '簽退' && !(work && work.length)) return { ok: false, msg: '請先回報工作內容再簽退' };
+    if (type === '簽到' && work && work.length) return { ok: false, msg: '尚未簽到，請先感應簽到' };
     return { ok: true, action: 'count', type, shift: sh, cleaner: c };
   }
-  function confirmTap(cardNo, type, shiftId, n) {
+  function confirmTap(cardNo, type, shiftId, n, work) {
     const c = cardByNo(cardNo);
-    S.taps.push({ time: S.sim.now, card_no: cardNo, name: c.name, type, shift_id: shiftId, counted_n: n });
+    const t = { time: S.sim.now, card_no: cardNo, name: c.name, type, shift_id: shiftId, counted_n: n };
+    if (type === '簽退' && work && work.length) t.work_items = work.slice();
+    S.taps.push(t);
     S.sync.pending++;
     clearCache(); save();
   }
@@ -573,6 +578,7 @@ const Engine = (() => {
 
   return {
     INCIDENT_TYPES: ['門扇', '菸桶', '排風設備', '照明', '燈號顯示', '設施損壞'],
+    WORK_ITEMS: ['清理菸桶', '掃地', '拖地', '擦玻璃', '更換垃圾袋'],
     get S() { return S; }, load, save, reset, parse, fmt, fmtTime, dayKey, dayStart, hm, H, M, DAY,
     liveStatus, siteStatus, occupancyNow, rates, correctionsFor, hourly, fullStats, attendance, eventsBetween, dayKeys,
     currentShift, withView, configPending, configState, phoneRead, phoneWrite, uploadRecords, downloadConfig, phoneState, appClose, appClosed, setNow, tap, confirmTap, flow, setPower, setBattery, setSensor, reportIncident, gaps, addIncident, clearCache, closures, inOpenHours,
