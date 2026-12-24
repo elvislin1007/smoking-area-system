@@ -257,7 +257,7 @@
     const counts = {}; rows.forEach(r => counts[r.status] = (counts[r.status] || 0) + 1);
     if (ui.attFilter !== '全部') rows = rows.filter(r => r.status === ui.attFilter);
     if (ui.attName) rows = rows.filter(r => r.name.includes(ui.attName));
-    const statuses = ['全部', '正常', '未簽退', '未到班', '清潔中'];
+    const statuses = ['全部', '正常', '未簽退', '未到班'];
     el.innerHTML = `
       <div class="grid g3" style="margin-bottom:16px">
         ${['正常', '未簽退', '未到班'].map(s => `<div class="card kpi"><div class="label">${s}</div><div class="value">${counts[s] || 0}<small>班</small></div></div>`).join('')}
@@ -270,33 +270,20 @@
           <button class="btn" id="attExport">匯出 Excel</button>
         </div>
         <div class="table-wrap scroll-y"><table>
-          <thead><tr><th>日期</th><th>班別</th><th>清潔人員</th><th>簽到</th><th>簽退</th><th>工作內容</th><th class="num">停留</th><th>狀態</th><th>補註</th></tr></thead>
+          <thead><tr><th>日期</th><th>班別</th><th>清潔人員</th><th>簽到</th><th>簽退</th><th>工作內容</th><th class="num">停留</th><th>狀態</th></tr></thead>
           <tbody>${rows.map(r => `<tr>
             <td>${r.shift.date}</td><td>${r.shift.start}–${r.shift.end}</td><td>${esc(r.name)}</td>
             <td>${r.inT ? E.fmtTime(r.inT.time) : '—'}</td><td>${r.outT ? E.fmtTime(r.outT.time) : '—'}</td>
             <td>${r.outT && r.outT.work_items ? esc(r.outT.work_items.join('、')) : '—'}</td>
             <td class="num">${r.minutes != null ? r.minutes + ' 分' : '—'}</td>
-            <td>${tag(r.status, r.kind)}</td>
-            <td>${r.note ? esc(r.note.reason) : `<button class="btn sm" data-note="${r.shift.shift_id}">補註</button>`}</td></tr>`).join('') || `<tr><td colspan="9" class="empty">沒有符合的紀錄</td></tr>`}</tbody>
+            <td>${tag(r.status, r.kind)}</td></tr>`).join('') || `<tr><td colspan="8" class="empty">沒有符合的紀錄</td></tr>`}</tbody>
         </table></div>
       </div>`;
     el.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { ui.attFilter = b.dataset.f; renderPage(); }));
     $('#attName').addEventListener('change', e => { ui.attName = e.target.value.trim(); renderPage(); });
-    el.querySelectorAll('[data-note]').forEach(b => b.addEventListener('click', () => noteDrawer(b.dataset.note)));
-    $('#attExport').addEventListener('click', () => E.withView(() => logAccess('匯出清潔出勤') || exportSheet('清潔出勤', [['日期', '班別', '清潔人員', '簽到', '簽退', '工作內容', '停留分鐘', '狀態', '補註']].concat(
-      E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.outT && r.outT.work_items ? r.outT.work_items.join('、') : '', r.minutes ?? '', r.status, r.note ? r.note.reason : ''])))));
+    $('#attExport').addEventListener('click', () => E.withView(() => logAccess('匯出清潔出勤') || exportSheet('清潔出勤', [['日期', '班別', '清潔人員', '簽到', '簽退', '工作內容', '停留分鐘', '狀態']].concat(
+      E.attendance().map(r => [r.shift.date, r.shift.start + '-' + r.shift.end, r.name, r.inT ? E.fmtTime(r.inT.time) : '', r.outT ? E.fmtTime(r.outT.time) : '', r.outT && r.outT.work_items ? r.outT.work_items.join('、') : '', r.minutes ?? '', r.status])))));
   }
-  function noteDrawer(shiftId) {
-    const sh = E.S.shifts.find(s => s.shift_id === shiftId);
-    openDrawer(`<h3>補註</h3><p class="hint">${sh.date} ${sh.start}–${sh.end}</p>
-      <div class="field"><label>原因</label><textarea id="noteText" rows="4"></textarea></div>
-      <div class="toolbar" style="margin-top:14px"><button class="btn primary" id="noteSave">儲存補註</button><button class="btn" data-close>取消</button></div>`);
-    $('#noteSave').addEventListener('click', () => {
-      const v = $('#noteText').value.trim(); if (!v) { toast('請填寫補註原因', 'warn'); return; }
-      E.S.notes.push({ target: shiftId, reason: v, user: user.account, time: E.S.sim.now }); E.save(); closeDrawer(); renderPage(); toast('已新增補註');
-    });
-  }
-
   // ---------- 人流統計 ----------
   function flow(el) {
     const S = E.S, day = reportDay(), upto = uptoFor(day);

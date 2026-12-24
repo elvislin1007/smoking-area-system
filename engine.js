@@ -2,7 +2,7 @@
  * 開放時段與臨時封閉、只鎖外側、簽到退配對、人流估計與校正、容量提示、關閉確認、門鎖規則
  */
 const Engine = (() => {
-  const STORE_KEY = 'ssams-demo-v30';
+  const STORE_KEY = 'ssams-demo-v31';
   const EXIT_P = 0.7; // 模擬出口偵測率，需與 tools/make_demo_data.py 一致
   const H = 3600e3, M = 60e3, DAY = 24 * H;
   const pad = n => String(n).padStart(2, '0');
@@ -87,7 +87,6 @@ const Engine = (() => {
       truth: D.truth_hourly || {},
       sync: { last: parse(D.sync.last_sync), pending: 0, device: D.sync.device },
       accessLog: [],
-      notes: [],
       sim: { now: parse(DEMO_START), power: true, battery: (D.device && D.device.battery) || '正常', sensor: (D.device && D.device.sensor) || '正常', cardOpenUntil: 0, seed: 7 },
     };
     // 今日（12/15）班別
@@ -341,15 +340,16 @@ const Engine = (() => {
       const outT = taps.find(t => t.type === '簽退' && (!inT || t.card_no === inT.card_no));
       let status, kind;
       const future = S.sim.now < e;
-      const syncAt = S.sim.syncAt ?? S.sim.now; // 後台：最後同步之後的紀錄還沒帶回來
+      // 後台不是即時連線：班別結束後有同步過，才判定未簽退／未到班
+      const backend = S.sim.syncAt != null;
       if (inT && outT) { status = '正常'; kind = 'ok'; }
       else if (S.sim.now < s) { status = '尚未開始'; kind = 'mute'; }
-      else if (syncAt < S.sim.now && syncAt < e) { status = '尚未同步'; kind = 'mute'; }
-      else if (inT && !outT) { status = future ? '清潔中' : '未簽退'; kind = future ? 'info' : 'warn'; }
-      else { status = S.sim.now < s ? '尚未開始' : (future ? '待到班' : '未到班'); kind = S.sim.now < s || future ? 'mute' : 'bad'; }
-      const note = (S.notes || []).find(n => n.target === sh.shift_id);
+      else if (backend && S.sim.syncAt < e) { status = '尚未同步'; kind = 'mute'; }
+      else if (future) { status = inT ? '已簽到' : '尚未簽到'; kind = 'mute'; } // 現場讀卡機畫面
+      else if (inT) { status = '未簽退'; kind = 'warn'; }
+      else { status = '未到班'; kind = 'bad'; }
       rows.push({ shift: sh, name: (inT || outT || {}).name || sh.cleaner || '—', inT, outT, status, kind, start: s, end: e,
-        minutes: inT && outT ? Math.round((outT.time - inT.time) / M) : null, note });
+        minutes: inT && outT ? Math.round((outT.time - inT.time) / M) : null });
     }
     return rows.sort((a, b) => b.shift.date.localeCompare(a.shift.date) || a.start - b.start); // 日期新到舊，同一天早班在上
   }
@@ -366,7 +366,7 @@ const Engine = (() => {
   function rewind(t) {
     const keep = arr => (arr || []).filter(x => tOf(x) <= t);
     S.taps = keep(S.taps); S.events = keep(S.events); S.lockEvents = keep(S.lockEvents);
-    S.deviceEvents = keep(S.deviceEvents); S.accessLog = keep(S.accessLog); S.notes = keep(S.notes);
+    S.deviceEvents = keep(S.deviceEvents); S.accessLog = keep(S.accessLog);
     S.incidents = keep(S.incidents);
     for (const i of S.incidents) {
       const n = (i.log || []).length;
